@@ -256,15 +256,16 @@
                                 <AppIcon Name="bi-journal-plus" Class="text-xs" />
                                 <span>Save to KB</span>
                             </button>
-                            @if (RequiresTakeoverForCurrentOfficer(t))
+                            @if (t.Status != HelpdeskTicketStatuses.Resolved && !IsComposerUnlocked(t))
                             {
+                                var alreadyAssignedToMe = t.Status == HelpdeskTicketStatuses.AgentAssigned && currentUserId > 0 && t.AssignedAgentUserId == currentUserId;
                                 <button type="button"
                                         class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold shadow-xs transition"
                                         style="@(OnlineTheme ? "background-color: #0f766e; color: #ffffff; border: 1px solid #0d9488;" : "background-color: #ADD8E6; color: #0f172a; border: 1px solid #7cc0d8;")"
                                         disabled="@busy"
                                         @onclick="RequestTakeOverPin">
                                     <AppIcon Name="bi-shield-lock" Class="text-xs" />
-                                    <span>Take Over Chat</span>
+                                    <span>@(alreadyAssignedToMe ? "Verify PIN to Reply" : "Take Over Chat")</span>
                                 </button>
                             }
                             @if (t.Status != HelpdeskTicketStatuses.Resolved)
@@ -368,60 +369,105 @@
                     </div>
 
                     <!-- Agent Reply Composer -->
-                    <fieldset disabled="@busy" class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col gap-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold">
+                    var composerUnlocked = IsComposerUnlocked(t);
+                    var composerDisabled = busy || !composerUnlocked;
+                    <div class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 flex flex-col gap-2">
+                        @if (!composerUnlocked)
+                        {
+                            var alreadyAssignedToMe = t.Status == HelpdeskTicketStatuses.AgentAssigned && currentUserId > 0 && t.AssignedAgentUserId == currentUserId;
+                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <AppIcon Name="bi-shield-lock" Class="text-sm text-amber-700 dark:text-amber-300 shrink-0" />
+                                    <span>
+                                        @if (t.Status == HelpdeskTicketStatuses.Resolved)
+                                        {
+                                            <span>This ticket is resolved. Reopen it and verify your Security PIN to send a reply.</span>
+                                        }
+                                        else if (alreadyAssignedToMe)
+                                        {
+                                            <span><strong>Reply locked:</strong> Verify your Personal Security PIN to unlock the reply box.</span>
+                                        }
+                                        else
+                                        {
+                                            <span><strong>Reply locked:</strong> Take over this chat and verify your Personal Security PIN before replying.</span>
+                                        }
+                                    </span>
+                                </div>
+                                @if (t.Status != HelpdeskTicketStatuses.Resolved)
+                                {
+                                    <button type="button"
+                                            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold shadow-2xs transition shrink-0"
+                                            style="@(OnlineTheme ? "background-color: #0f766e; color: #ffffff;" : "background-color: #ADD8E6; color: #0f172a; border: 1px solid #7cc0d8;")"
+                                            disabled="@busy"
+                                            @onclick="RequestTakeOverPin">
+                                        <AppIcon Name="bi-unlock" Class="text-xs" />
+                                        <span>@(alreadyAssignedToMe ? "Verify PIN" : "Take Over & Verify PIN")</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+
+                        <fieldset disabled="@composerDisabled" class="flex flex-col gap-2 @(composerUnlocked ? "" : "opacity-55")">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold">
+                                    <button type="button"
+                                            class="rounded-md px-2.5 py-1 transition @(!agentInternalNote ? (OnlineTheme ? "bg-white dark:bg-slate-700 text-teal-800 dark:text-teal-200 shadow-2xs" : "bg-white dark:bg-slate-700 text-sky-800 dark:text-sky-200 shadow-2xs") : "text-slate-500")"
+                                            disabled="@composerDisabled"
+                                            @onclick="() => SetAgentNoteMode(false)">
+                                        Reply to Requester
+                                    </button>
+                                    <button type="button"
+                                            class="rounded-md px-2.5 py-1 transition @(agentInternalNote ? "bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 shadow-2xs" : "text-slate-500")"
+                                            disabled="@composerDisabled"
+                                            @onclick="() => SetAgentNoteMode(true)">
+                                        Internal Note
+                                    </button>
+                                </div>
+                                @if (composerUnlocked)
+                                {
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                        <AppIcon Name="check_circle" Class="text-xs" />
+                                        <span>PIN verified · Reply unlocked</span>
+                                    </span>
+                                }
+                            </div>
+
+                            <HelpdeskPendingAttachments Items="pendingAgentAttachments"
+                                                        Disabled="@composerDisabled"
+                                                        OnRemove="idx => RemoveAgentAttachment(idx)" />
+
+                            <div class="flex items-end gap-2">
+                                <label class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition shrink-0 @(composerDisabled ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-teal-50 hover:text-teal-700 dark:hover:bg-teal-950/50")"
+                                       title="Attach files, images, or screenshots (or Ctrl+V to paste screenshot)">
+                                    <AppIcon Name="bi-paperclip" Class="text-sm" />
+                                    <InputFile OnChange="OnAgentFilesSelectedAsync"
+                                               accept="@HRM.UI.Helpers.HelpdeskAttachmentUiHelper.AcceptFilter"
+                                               multiple
+                                               disabled="@composerDisabled"
+                                               class="hidden" />
+                                </label>
+                                <ChatEmojiPicker OnEmojiSelected="InsertAgentEmoji" Disabled="@composerDisabled" />
+                                <textarea @ref="agentReplyEl"
+                                          @bind="agentReplyBody"
+                                          @bind:event="oninput"
+                                          @bind:after="OnAgentReplyTyped"
+                                          disabled="@composerDisabled"
+                                          data-has-attachments="@(pendingAgentAttachments.Count > 0 ? "true" : "false")"
+                                          rows="2"
+                                          maxlength="4000"
+                                          placeholder="@(!composerUnlocked ? "Verify your Personal Security PIN above to unlock replies..." : agentInternalNote ? "Add an internal note visible only to Helpdesk Officers..." : "Type your response or paste a screenshot (Ctrl+V)...")"
+                                          class="flex-1 rounded-xl border px-3 py-2 text-xs outline-none disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-800/70 @(agentInternalNote ? "border-amber-300 bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/30" : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800")"></textarea>
                                 <button type="button"
-                                        class="rounded-md px-2.5 py-1 transition @(!agentInternalNote ? (OnlineTheme ? "bg-white dark:bg-slate-700 text-teal-800 dark:text-teal-200 shadow-2xs" : "bg-white dark:bg-slate-700 text-sky-800 dark:text-sky-200 shadow-2xs") : "text-slate-500")"
-                                        @onclick="() => SetAgentNoteMode(false)">
-                                    Reply to Requester
-                                </button>
-                                <button type="button"
-                                        class="rounded-md px-2.5 py-1 transition @(agentInternalNote ? "bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 shadow-2xs" : "text-slate-500")"
-                                        @onclick="() => SetAgentNoteMode(true)">
-                                    Internal Note
+                                        class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition disabled:opacity-45 shrink-0"
+                                        style="@(agentInternalNote ? "background-color: #d97706; color: #ffffff;" : OnlineTheme ? "background-color: #0f766e; color: #ffffff; border: 1px solid #0d9488;" : "background-color: #ADD8E6; color: #0f172a; border: 1px solid #7cc0d8;")"
+                                        disabled="@(composerDisabled || (string.IsNullOrWhiteSpace(agentReplyBody) && pendingAgentAttachments.Count == 0))"
+                                        @onclick="SendAgentReplyAsync">
+                                    <AppIcon Name="bi-send-fill" Class="text-xs" />
+                                    <span>@(agentInternalNote ? "Save Note" : "Send Reply")</span>
                                 </button>
                             </div>
-                            @if (!agentInternalNote && RequiresTakeoverForCurrentOfficer(t))
-                            {
-                                <span class="text-[11px] text-slate-500">Sending a reply requires PIN verification to take over this chat.</span>
-                            }
-                        </div>
-
-                        <HelpdeskPendingAttachments Items="pendingAgentAttachments"
-                                                    Disabled="@busy"
-                                                    OnRemove="idx => RemoveAgentAttachment(idx)" />
-
-                        <div class="flex items-end gap-2">
-                            <label class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-teal-50 hover:text-teal-700 dark:hover:bg-teal-950/50 transition shrink-0"
-                                   title="Attach files, images, or screenshots (or Ctrl+V to paste screenshot)">
-                                <AppIcon Name="bi-paperclip" Class="text-sm" />
-                                <InputFile OnChange="OnAgentFilesSelectedAsync"
-                                           accept="@HRM.UI.Helpers.HelpdeskAttachmentUiHelper.AcceptFilter"
-                                           multiple
-                                           disabled="@busy"
-                                           class="hidden" />
-                            </label>
-                            <ChatEmojiPicker OnEmojiSelected="InsertAgentEmoji" Disabled="@busy" />
-                            <textarea @ref="agentReplyEl"
-                                      @bind="agentReplyBody"
-                                      @bind:event="oninput"
-                                      @bind:after="OnAgentReplyTyped"
-                                      data-has-attachments="@(pendingAgentAttachments.Count > 0 ? "true" : "false")"
-                                      rows="2"
-                                      maxlength="4000"
-                                      placeholder="@(agentInternalNote ? "Add an internal note visible only to Helpdesk Officers..." : "Type your response or paste a screenshot (Ctrl+V)...")"
-                                      class="flex-1 rounded-xl border px-3 py-2 text-xs outline-none @(agentInternalNote ? "border-amber-300 bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/30" : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800")"></textarea>
-                            <button type="button"
-                                    class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition disabled:opacity-45 shrink-0"
-                                    style="@(agentInternalNote ? "background-color: #d97706; color: #ffffff;" : OnlineTheme ? "background-color: #0f766e; color: #ffffff; border: 1px solid #0d9488;" : "background-color: #ADD8E6; color: #0f172a; border: 1px solid #7cc0d8;")"
-                                    disabled="@(busy || (string.IsNullOrWhiteSpace(agentReplyBody) && pendingAgentAttachments.Count == 0))"
-                                    @onclick="SendAgentReplyAsync">
-                                <AppIcon Name="bi-send-fill" Class="text-xs" />
-                                <span>@(agentInternalNote ? "Save Note" : "Send Reply")</span>
-                            </button>
-                        </div>
-                    </fieldset>
+                        </fieldset>
+                    </div>
                 }
             </section>
         </div>
@@ -758,6 +804,7 @@
     private string takeoverPinInput = "";
     private string? takeoverPinError;
     private TakeoverPinAction pendingPinAction = TakeoverPinAction.TakeOverOnly;
+    private readonly HashSet<long> pinVerifiedTicketIds = [];
 
     private bool showSaveKbModal;
     private bool savingKb;
@@ -866,6 +913,7 @@
 
     private async Task OnAgentFilesSelectedAsync(InputFileChangeEventArgs e)
     {
+        if (selectedTicket == null || !IsComposerUnlocked(selectedTicket.Ticket)) return;
         error = null;
         try
         {
@@ -884,7 +932,7 @@
     [JSInvokable]
     public async Task OnClipboardImagePastedAsync(string fileName, string contentType, string dataUrl)
     {
-        if (disposed || selectedTicket == null) return;
+        if (disposed || selectedTicket == null || !IsComposerUnlocked(selectedTicket.Ticket)) return;
         await InvokeAsync(() =>
         {
             error = null;
@@ -904,7 +952,7 @@
     [JSInvokable]
     public async Task SubmitFromKeyboardAsync()
     {
-        if (disposed || busy || selectedTicket == null || (string.IsNullOrWhiteSpace(agentReplyBody) && pendingAgentAttachments.Count == 0)) return;
+        if (disposed || busy || selectedTicket == null || !IsComposerUnlocked(selectedTicket.Ticket) || (string.IsNullOrWhiteSpace(agentReplyBody) && pendingAgentAttachments.Count == 0)) return;
         await InvokeAsync(async () =>
         {
             await SendAgentReplyAsync();
@@ -1022,11 +1070,12 @@
         finally { busy = false; }
     }
 
-    private bool RequiresTakeoverForCurrentOfficer(HelpdeskTicketSummaryDto t)
-        => t.Status != HelpdeskTicketStatuses.Resolved
-           && (t.Status != HelpdeskTicketStatuses.AgentAssigned
-               || !t.AssignedAgentUserId.HasValue
-               || (currentUserId > 0 && t.AssignedAgentUserId.Value != currentUserId));
+    private bool IsComposerUnlocked(HelpdeskTicketSummaryDto t)
+        => t.Status == HelpdeskTicketStatuses.AgentAssigned
+           && t.AssignedAgentUserId.HasValue
+           && currentUserId > 0
+           && t.AssignedAgentUserId.Value == currentUserId
+           && pinVerifiedTicketIds.Contains(t.Id);
 
     private void RequestTakeOverPin()
     {
@@ -1066,25 +1115,10 @@
         error = null;
         try
         {
-            if (pendingPinAction == TakeoverPinAction.TakeOverAndReply)
-            {
-                ClearAgentTyping();
-                var uploads = pendingAgentAttachments.Select(a => a.ToUploadDto()).ToList();
-                selectedTicket = uploads.Count > 0
-                    ? await Helpdesk.SendAgentMessageWithAttachmentsAsync(selectedTicket.Ticket.Id, agentReplyBody, false, pin, uploads)
-                    : await Helpdesk.SendAgentMessageAsync(selectedTicket.Ticket.Id, agentReplyBody, false, pin);
-                agentReplyBody = "";
-                pendingAgentAttachments.Clear();
-                try { await JS.InvokeVoidAsync("hrmChat.resetComposerHeight", agentReplyEl); } catch { }
-                inbox = await Helpdesk.GetAgentInboxAsync(statusFilter, selectedOrganisationId, queueSearch);
-                Toast.Success($"PIN verified — you have taken over {selectedTicket.Ticket.TicketNumber} and sent your reply.");
-            }
-            else
-            {
-                selectedTicket = await Helpdesk.TakeOverTicketAsync(selectedTicket.Ticket.Id, pin);
-                inbox = await Helpdesk.GetAgentInboxAsync(statusFilter, selectedOrganisationId, queueSearch);
-                Toast.Success($"PIN verified — you have taken over {selectedTicket.Ticket.TicketNumber}.");
-            }
+            selectedTicket = await Helpdesk.TakeOverTicketAsync(selectedTicket.Ticket.Id, pin);
+            pinVerifiedTicketIds.Add(selectedTicket.Ticket.Id);
+            inbox = await Helpdesk.GetAgentInboxAsync(statusFilter, selectedOrganisationId, queueSearch);
+            Toast.Success($"PIN verified — {selectedTicket.Ticket.TicketNumber} is now unlocked for replies.");
 
             takeoverPinInput = "";
             showTakeoverPinModal = false;
@@ -1108,12 +1142,9 @@
     {
         if (busy || selectedTicket == null || (string.IsNullOrWhiteSpace(agentReplyBody) && pendingAgentAttachments.Count == 0)) return;
 
-        if (!agentInternalNote && RequiresTakeoverForCurrentOfficer(selectedTicket.Ticket))
+        if (!IsComposerUnlocked(selectedTicket.Ticket))
         {
-            pendingPinAction = TakeoverPinAction.TakeOverAndReply;
-            takeoverPinInput = "";
-            takeoverPinError = null;
-            showTakeoverPinModal = true;
+            RequestTakeOverPin();
             return;
         }
 

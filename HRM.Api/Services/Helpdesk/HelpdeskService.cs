@@ -726,6 +726,15 @@ public sealed class HelpdeskService(
 
         await ValidateOfficerPinAsync(db, agent.UserId, pin);
 
+        var alreadyOwned = ticket.Status == HelpdeskTicketStatuses.AgentAssigned
+            && ticket.AssignedAgentUserId == agent.UserId;
+
+        if (alreadyOwned)
+        {
+            await db.SaveChangesAsync();
+            return await BuildDetailAsync(db, ticket, agent.UserId, isAgent: true);
+        }
+
         var agentName = ResolveUserDisplayName(agent.FullName, agent.Username, agent.UserId);
         var now = DateTime.UtcNow;
 
@@ -769,28 +778,19 @@ public sealed class HelpdeskService(
         var ticket = await db.HelpdeskTickets.FirstOrDefaultAsync(t => t.Id == ticketId)
             ?? throw new InvalidOperationException("Helpdesk ticket was not found.");
 
+        // Strict PIN gate: officer MUST have taken over this ticket via verified PIN first.
+        if (ticket.Status != HelpdeskTicketStatuses.AgentAssigned || ticket.AssignedAgentUserId != agent.UserId)
+            throw new InvalidOperationException("You must take over this chat and verify your Personal Security PIN before replying.");
+
+        var userSig = await db.UserSignatures.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == agent.UserId && x.IsActive);
+        if (userSig == null || string.IsNullOrWhiteSpace(userSig.PinHash) || string.IsNullOrWhiteSpace(userSig.PinSalt))
+            throw new InvalidOperationException("Set up your 4–8 digit Personal Security PIN in My Profile before replying to Helpdesk chats.");
+        if (userSig.PinLockedUntilUtc.HasValue && userSig.PinLockedUntilUtc.Value > DateTime.UtcNow)
+            throw new InvalidOperationException("Your Security PIN is temporarily locked. Try again once the lock expires.");
+
         var agentName = ResolveUserDisplayName(agent.FullName, agent.Username, agent.UserId);
         var now = DateTime.UtcNow;
-
-        var requiresTakeover = !isInternalNote && (ticket.Status != HelpdeskTicketStatuses.AgentAssigned || ticket.AssignedAgentUserId != agent.UserId);
-        if (requiresTakeover)
-        {
-            await ValidateOfficerPinAsync(db, agent.UserId, pin);
-
-            ticket.AssignedAgentUserId = agent.UserId;
-            ticket.Status = HelpdeskTicketStatuses.AgentAssigned;
-            ticket.EscalatedAtUtc ??= now;
-            ticket.ResolvedAtUtc = null;
-            db.HelpdeskMessages.Add(new HelpdeskMessage
-            {
-                TicketId = ticket.Id,
-                SenderType = HelpdeskSenderTypes.System,
-                SenderUserId = agent.UserId,
-                SenderName = "Helpdesk System",
-                Body = $"{agentName} (Helpdesk Officer) joined the conversation.",
-                SentAtUtc = now
-            });
-        }
 
         var msg = new HelpdeskMessage
         {
