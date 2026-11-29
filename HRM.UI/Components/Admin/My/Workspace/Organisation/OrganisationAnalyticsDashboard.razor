@@ -170,43 +170,158 @@
 
         <!-- 2. Talent Flow Chart + Department Headcount Breakdown -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-2">
-            <!-- Talent Flow: New Hires vs Departures (7 Cols) -->
-            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Talent Flow: New Hires vs Exits</h3>
-                        <p class="text-xs text-slate-500">Monthly hiring and separation trajectory (@months-month window)</p>
+            <!-- Talent Flow: New Hires vs Departures (7 Cols — Grouped Bars + Net Growth Spline) -->
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between gap-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Talent Flow: New Hires vs Departures</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Net talent trajectory across the selected reporting timeline</p>
                     </div>
-                    <div class="flex items-center gap-3 text-[11px] font-semibold">
-                        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-blue-600"></span>Hires</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-rose-400"></span>Exits</span>
+
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300 pt-0.5">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-3 w-3 rounded-[3px] shrink-0" style="background-color: #5b5ce6;"></span>
+                            <span>New Hires</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-3 w-3 rounded-[3px] shrink-0" style="background-color: #f87171;"></span>
+                            <span>Exits</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-0.5 w-3.5 rounded-full shrink-0" style="background-color: #10b981;"></span>
+                            <span>Net Growth</span>
+                        </span>
                     </div>
                 </div>
 
-                @{
-                    var maxFlow = Math.Max(1, data.TalentFlow.SelectMany(x => new[] { x.Hires, x.Exits }).DefaultIfEmpty(1).Max());
+                @if (data.TalentFlow.Count == 0)
+                {
+                    <p class="text-xs text-slate-500 py-10 text-center">No talent flow data available for the selected period.</p>
                 }
-                <div class="grid gap-2 items-end pt-2" style="@($"grid-template-columns: repeat({Math.Max(1, data.TalentFlow.Count)}, minmax(0, 1fr)); height: 13rem;")">
-                    @foreach (var pt in data.TalentFlow)
-                    {
-                        var hPct = Math.Round((double)pt.Hires * 100.0 / maxFlow, 0);
-                        var ePct = Math.Round((double)pt.Exits * 100.0 / maxFlow, 0);
-                        <div class="flex flex-col items-center justify-end h-full gap-1.5">
-                            <div class="text-[10px] font-mono font-semibold @(pt.Net >= 0 ? "text-emerald-700" : "text-rose-600")">
-                                @(pt.Net >= 0 ? $"+{pt.Net}" : pt.Net.ToString())
+                else
+                {
+                    var chart = BuildTalentFlowChart(data.TalentFlow);
+                    var hoveredBar = hoveredFlowIndex is >= 0 && hoveredFlowIndex < chart.Columns.Count ? chart.Columns[hoveredFlowIndex.Value] : null;
+
+                    <div class="relative w-full pt-1">
+                        @if (hoveredBar is not null)
+                        {
+                            <div class="pointer-events-none absolute right-1 top-0 z-10 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-2.5 py-1 text-[11px] shadow-xs">
+                                <span class="font-bold text-slate-800 dark:text-slate-100">@hoveredBar.Label</span>
+                                <span style="color: #5b5ce6;" class="font-semibold">Hires: @hoveredBar.Hires</span>
+                                <span style="color: #ef4444;" class="font-semibold">Exits: @hoveredBar.Exits</span>
+                                <span style="color: #10b981;" class="font-bold">Net: @(hoveredBar.Net >= 0 ? $"+{hoveredBar.Net}" : hoveredBar.Net.ToString())</span>
                             </div>
-                            <div class="flex items-end justify-center gap-1 w-full flex-1 min-h-0">
-                                <div title="@($"{pt.MonthLabel}: {pt.Hires} hire(s)")"
-                                     class="w-3 sm:w-4 rounded-t bg-blue-600 transition-all"
-                                     style="@($"height:{Math.Max(pt.Hires > 0 ? 8 : 2, hPct)}%;")"></div>
-                                <div title="@($"{pt.MonthLabel}: {pt.Exits} exit(s)")"
-                                     class="w-3 sm:w-4 rounded-t bg-rose-400 transition-all"
-                                     style="@($"height:{Math.Max(pt.Exits > 0 ? 8 : 2, ePct)}%;")"></div>
-                            </div>
-                            <div class="text-[10px] text-slate-500 font-medium truncate max-w-full">@pt.MonthLabel</div>
-                        </div>
-                    }
-                </div>
+                        }
+
+                        <svg viewBox="0 0 680 252" class="w-full h-auto select-none overflow-visible" role="img" aria-label="Talent flow new hires, exits, and net growth chart">
+                            <!-- Y-Axis Vertical Line, Horizontal Grid Lines & Ticks -->
+                            <line x1="44"
+                                  y1="14"
+                                  x2="44"
+                                  y2="214"
+                                  stroke-width="1"
+                                  class="stroke-slate-200 dark:stroke-slate-700" />
+                            @foreach (var tick in chart.Ticks)
+                            {
+                                var isZero = tick.Value == 0;
+                                <g>
+                                    <line x1="40"
+                                          y1="@tick.YStr"
+                                          x2="666"
+                                          y2="@tick.YStr"
+                                          stroke-width="1"
+                                          class="@(isZero ? "stroke-slate-200 dark:stroke-slate-700" : "stroke-slate-100 dark:stroke-slate-800/80")" />
+                                    <text x="35"
+                                          y="@tick.LabelYStr"
+                                          text-anchor="end"
+                                          class="fill-slate-400 dark:fill-slate-500 text-[11px] font-medium">
+                                        @tick.Value.ToString("N0")
+                                    </text>
+                                </g>
+                            }
+
+                            <!-- Grouped Bars (New Hires & Exits) + X-Axis Labels -->
+                            @for (var i = 0; i < chart.Columns.Count; i++)
+                            {
+                                var idx = i;
+                                var col = chart.Columns[i];
+                                var isHovered = hoveredFlowIndex == idx;
+                                var isDimmed = hoveredFlowIndex.HasValue && !isHovered;
+
+                                <g style="@($"opacity:{(isDimmed ? "0.55" : "1")};")" class="transition-opacity duration-150">
+                                    @if (isHovered)
+                                    {
+                                        <rect x="@col.SlotXStr"
+                                              y="14"
+                                              width="@col.SlotWStr"
+                                              height="200"
+                                              rx="6"
+                                              class="fill-slate-100/60 dark:fill-slate-800/40" />
+                                    }
+
+                                    @if (!string.IsNullOrEmpty(col.HiresBarPath))
+                                    {
+                                        <path d="@col.HiresBarPath" fill="#5b5ce6">
+                                            <title>@($"{col.Label} — New Hires: {col.Hires:N0}")</title>
+                                        </path>
+                                    }
+
+                                    @if (!string.IsNullOrEmpty(col.ExitsBarPath))
+                                    {
+                                        <path d="@col.ExitsBarPath" fill="#f87171">
+                                            <title>@($"{col.Label} — Exits: {col.Exits:N0}")</title>
+                                        </path>
+                                    }
+
+                                    <text x="@col.CenterXStr"
+                                          y="238"
+                                          text-anchor="middle"
+                                          class="@(isHovered ? "fill-slate-900 dark:fill-white font-bold" : "fill-slate-500 dark:fill-slate-400 font-medium") text-[11px]">
+                                        @col.Label
+                                    </text>
+
+                                    <!-- Full-column hover hit target -->
+                                    <rect x="@col.SlotXStr"
+                                          y="10"
+                                          width="@col.SlotWStr"
+                                          height="234"
+                                          fill="transparent"
+                                          class="cursor-pointer"
+                                          @onmouseenter="() => hoveredFlowIndex = idx"
+                                          @onmouseleave="() => hoveredFlowIndex = null">
+                                        <title>@($"{col.Label}: {col.Hires:N0} New Hires, {col.Exits:N0} Exits, Net {(col.Net >= 0 ? $"+{col.Net}" : col.Net.ToString())}")</title>
+                                    </rect>
+                                </g>
+                            }
+
+                            <!-- Smooth Net Growth Spline Curve -->
+                            @if (!string.IsNullOrEmpty(chart.SplinePath))
+                            {
+                                <path d="@chart.SplinePath"
+                                      fill="none"
+                                      stroke="#10b981"
+                                      stroke-width="2.4"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="pointer-events-none" />
+                            }
+
+                            <!-- Net Growth Dots -->
+                            @for (var i = 0; i < chart.Columns.Count; i++)
+                            {
+                                var col = chart.Columns[i];
+                                var isHovered = hoveredFlowIndex == i;
+                                <circle cx="@col.CenterXStr"
+                                        cy="@col.NetYStr"
+                                        r="@(isHovered ? "5.5" : "4.3")"
+                                        fill="#10b981"
+                                        stroke-width="2"
+                                        class="stroke-white dark:stroke-slate-900 pointer-events-none transition-all duration-150" />
+                            }
+                        </svg>
+                    </div>
+                }
             </div>
 
             <!-- Department Headcount Distribution (5 Cols — Donut Chart & Pillars) -->
@@ -542,6 +657,172 @@
     private bool loading;
     private string? error;
     private int? hoveredDeptIndex;
+    private int? hoveredFlowIndex;
+
+    private static readonly int[] NiceTickSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+
+    private sealed record TalentFlowTick(int Value, string YStr, string LabelYStr);
+    private sealed record TalentFlowColumn(
+        string Label,
+        int Hires,
+        int Exits,
+        int Net,
+        string SlotXStr,
+        string SlotWStr,
+        string CenterXStr,
+        string NetYStr,
+        string HiresBarPath,
+        string ExitsBarPath);
+    private sealed record TalentFlowChartModel(
+        IReadOnlyList<TalentFlowTick> Ticks,
+        IReadOnlyList<TalentFlowColumn> Columns,
+        string SplinePath);
+
+    private static TalentFlowChartModel BuildTalentFlowChart(IReadOnlyList<TalentFlowPoint> points)
+    {
+        if (points.Count == 0)
+            return new TalentFlowChartModel([], [], string.Empty);
+
+        const double plotLeft = 44.0;
+        const double plotRight = 666.0;
+        const double plotTop = 14.0;
+        const double plotBottom = 214.0;
+        const double plotWidth = plotRight - plotLeft;
+        const double plotHeight = plotBottom - plotTop;
+
+        var rawMin = Math.Min(0, points.Min(p => p.Net));
+        var rawMax = Math.Max(points.Max(p => Math.Max(p.Hires, p.Exits)), points.Max(p => p.Net));
+
+        int yMin;
+        int yMax;
+        int step;
+
+        if (rawMin == 0 && rawMax == 0)
+        {
+            yMin = 0;
+            yMax = 5;
+            step = 1;
+        }
+        else
+        {
+            var rawSpan = Math.Max(1, rawMax - rawMin);
+            step = NiceTickSteps[^1];
+            foreach (var candidate in NiceTickSteps)
+            {
+                var minSteps = rawMin < 0 ? (int)Math.Ceiling(Math.Abs((double)rawMin) / candidate) : 0;
+                var maxSteps = (int)Math.Ceiling(Math.Max(1.0, (double)rawMax) / candidate);
+                if (minSteps + maxSteps <= 6 && rawSpan >= 0)
+                {
+                    step = candidate;
+                    break;
+                }
+            }
+
+            yMin = rawMin < 0 ? -(int)Math.Ceiling(Math.Abs((double)rawMin) / step) * step : 0;
+            yMax = (int)Math.Ceiling(Math.Max(1.0, (double)rawMax) / step) * step;
+            if (yMin == 0 && step == 1 && yMax < 4)
+                yMax = 4;
+        }
+
+        var ySpan = Math.Max(1.0, (double)(yMax - yMin));
+        double MapY(double v) => plotBottom - ((v - yMin) / ySpan * plotHeight);
+
+        var inv = CultureInfo.InvariantCulture;
+        var ticks = new List<TalentFlowTick>();
+        for (var val = yMax; val >= yMin; val -= step)
+        {
+            var y = MapY(val);
+            ticks.Add(new TalentFlowTick(
+                val,
+                y.ToString("F2", inv),
+                (y + 3.8).ToString("F2", inv)));
+        }
+
+        var zeroY = MapY(0);
+        var slotW = plotWidth / points.Count;
+        var barW = Math.Clamp(slotW * 0.21, 7.0, 32.0);
+        var barGap = Math.Clamp(slotW * 0.16, 4.0, 26.0);
+
+        var columns = new List<TalentFlowColumn>(points.Count);
+        var splineCoords = new List<(double X, double Y)>(points.Count);
+
+        for (var i = 0; i < points.Count; i++)
+        {
+            var pt = points[i];
+            var slotX = plotLeft + i * slotW;
+            var centerX = slotX + slotW / 2.0;
+
+            var hiresX = centerX - barGap / 2.0 - barW;
+            var exitsX = centerX + barGap / 2.0;
+
+            var hiresPath = pt.Hires > 0
+                ? BuildTopRoundedBarPath(hiresX, MapY(pt.Hires), zeroY, barW, 4.0)
+                : string.Empty;
+
+            var exitsPath = pt.Exits > 0
+                ? BuildTopRoundedBarPath(exitsX, MapY(pt.Exits), zeroY, barW, 4.0)
+                : string.Empty;
+
+            var netY = MapY(pt.Net);
+            splineCoords.Add((centerX, netY));
+
+            columns.Add(new TalentFlowColumn(
+                pt.MonthLabel,
+                pt.Hires,
+                pt.Exits,
+                pt.Net,
+                slotX.ToString("F2", inv),
+                slotW.ToString("F2", inv),
+                centerX.ToString("F2", inv),
+                netY.ToString("F2", inv),
+                hiresPath,
+                exitsPath));
+        }
+
+        var splinePath = BuildSmoothSplinePath(splineCoords, plotTop, plotBottom);
+        return new TalentFlowChartModel(ticks, columns, splinePath);
+    }
+
+    private static string BuildTopRoundedBarPath(double x, double topY, double bottomY, double width, double radius)
+    {
+        var height = bottomY - topY;
+        if (height <= 0.5 || width <= 0.5)
+            return string.Empty;
+
+        var r = Math.Min(radius, Math.Min(width / 2.0, height));
+        var right = x + width;
+        var inv = CultureInfo.InvariantCulture;
+
+        return string.Create(inv,
+            $"M {x:F2} {bottomY:F2} L {x:F2} {topY + r:F2} Q {x:F2} {topY:F2} {x + r:F2} {topY:F2} L {right - r:F2} {topY:F2} Q {right:F2} {topY:F2} {right:F2} {topY + r:F2} L {right:F2} {bottomY:F2} Z");
+    }
+
+    private static string BuildSmoothSplinePath(IReadOnlyList<(double X, double Y)> pts, double minY, double maxY)
+    {
+        if (pts.Count < 2)
+            return string.Empty;
+
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new System.Text.StringBuilder();
+        sb.Append(string.Create(inv, $"M {pts[0].X:F2} {pts[0].Y:F2}"));
+
+        for (var i = 0; i < pts.Count - 1; i++)
+        {
+            var p0 = pts[Math.Max(0, i - 1)];
+            var p1 = pts[i];
+            var p2 = pts[i + 1];
+            var p3 = pts[Math.Min(pts.Count - 1, i + 2)];
+
+            var cp1x = p1.X + (p2.X - p0.X) / 6.0;
+            var cp1y = Math.Clamp(p1.Y + (p2.Y - p0.Y) / 6.0, minY, maxY);
+            var cp2x = p2.X - (p3.X - p1.X) / 6.0;
+            var cp2y = Math.Clamp(p2.Y - (p3.Y - p1.Y) / 6.0, minY, maxY);
+
+            sb.Append(string.Create(inv, $" C {cp1x:F2} {cp1y:F2}, {cp2x:F2} {cp2y:F2}, {p2.X:F2} {p2.Y:F2}"));
+        }
+
+        return sb.ToString();
+    }
 
     private static readonly string[] DonutPalette =
     [
@@ -668,6 +949,7 @@
     {
         if (OrganisationId <= 0) return;
         hoveredDeptIndex = null;
+        hoveredFlowIndex = null;
         loading = true;
         error = null;
         try
