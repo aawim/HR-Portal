@@ -33,6 +33,10 @@
                 You do not have permission to access this HR section.
             </div>
         }
+        else if (CategoryName.Equals("requests", StringComparison.OrdinalIgnoreCase))
+        {
+            <HrRequestsInbox />
+        }
         else if (CategoryName.Equals("supervisors", StringComparison.OrdinalIgnoreCase))
         {
             var supervisorItems = GetSubItems(CategoryName).Where(x => x.ComponentType != null).ToList();

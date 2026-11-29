@@ -1,60 +1,503 @@
 @implements IDisposable
 @inject HRM.Services.Contracts.HrRequestInboxServiceContracts.IOperations Requests
+@inject IJSRuntime JS
 @inject ILogger<HrRequestsInbox> Logger
-<section class="space-y-4 p-4" aria-busy="@busy">
-    <h1 class="text-xl font-semibold">Received Requests</h1>
-    <p class="text-sm text-slate-500">All received requests appear newest first. Filter by Request Type or open a request to use its existing approval process.</p>
-    @if(error!=null){<p role="alert" class="rounded border p-3 text-sm">@error</p>}
-    <fieldset class="flex flex-wrap items-end gap-3"><label class="w-full text-sm sm:w-80 lg:w-96">Search<input class="mt-1 block w-full rounded border bg-transparent p-2" placeholder="User name, staff name or reference" maxlength="250" @bind="search" @bind:event="oninput" @bind:after="SearchChanged" /></label><label class="text-sm">Request type<select id="hr-request-type" class="mt-1 block rounded border bg-transparent p-2" @bind="selectedType" @bind:after="ApplyFilters"><option value="0">All request types</option>@foreach(var item in types){<option value="@item.Id">@item.Name</option>}</select></label><label class="text-sm">Status<select id="hr-request-status" class="mt-1 block rounded border bg-transparent p-2" @bind="status" @bind:after="ApplyFilters"><option value="all">All statuses</option><optgroup label="Status groups"><option value="processing">Processing</option><option value="final">Final</option></optgroup><optgroup label="Request statuses">@foreach(var item in statuses){<option value="@item.Id">@item.Name</option>}</optgroup></select></label><label class="text-sm">From<input class="mt-1 block rounded border bg-transparent p-2" id="hr-request-from" type="date" @bind="from" @bind:after="ApplyFilters" /></label><label class="text-sm">To<input class="mt-1 block rounded border bg-transparent p-2" id="hr-request-to" type="date" @bind="to" @bind:after="ApplyFilters" /></label><button class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" @onclick="Reset">Reset</button></fieldset>
-    @if(data!=null)
-    {
-        <p class="text-sm">@data.Organisation · @(data.OrganisationWide?"Organisation requests":"Requests received or assigned to you") · @data.Groups.Sum(g=>g.Count) requests</p>
-        <div class="grid items-start gap-4 xl:grid-cols-3"><nav class="space-y-2" aria-label="Request types"><button class="block w-full rounded-lg border p-3 text-left text-sm @(data.TypeId==0?"bg-blue-50 text-blue-700":"")" disabled="@busy" @onclick="()=>Select(0)"><span class="block font-medium">All requests</span><span class="text-xs">@data.Groups.Sum(g=>g.Count) requests</span></button>@foreach(var group in data.Groups){<button class="block w-full rounded-lg border p-3 text-left text-sm @(data.TypeId==group.Id?"bg-blue-50 text-blue-700":"")" disabled="@busy" @onclick="()=>Select(group.Id)"><span class="block font-medium">@group.Name</span><span class="text-xs">@group.Count requests · @group.Processing processing</span></button>}</nav>
-        <div class="min-w-0 space-y-3 xl:col-span-2"><h2 class="font-semibold">@(data.TypeId==0?"All requests":data.Groups.FirstOrDefault(g=>g.Id==data.TypeId)?.Name??"Requests")</h2>
-        @foreach(var row in data.Items){<article class="space-y-2 rounded-xl border p-4 text-sm" @key="row.Id"><h3 class="font-semibold">@row.Reference</h3><p class="text-xs text-slate-500">@row.Type</p><p>@row.Applicant · @row.AppliedAt.ToString("dd MMM yyyy HH:mm")</p><p>@row.Status</p>@if(row.Url!=null){<a class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" href="@row.Url">Open request</a>}else{<p class="text-xs text-slate-500">Additional details are not available for this request.</p>}</article>}
-        @if(data.TotalPages>1){<div class="flex items-center gap-3"><button class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled="@(busy||data.Page<=1)" @onclick="()=>Page(data.Page-1)">Previous</button><span class="text-sm">Page @data.Page of @data.TotalPages</span><button class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled="@(busy||data.Page>=data.TotalPages)" @onclick="()=>Page(data.Page+1)">Next</button></div>}
-        @if(data.Items.Count==0){<p class="rounded border p-4 text-sm">No matching received requests.</p>}
-        </div></div>
-    }
-    @if(busy){<p role="status">Loading requests…</p>}
+
+<section class="w-full min-w-0 p-2 flex flex-col gap-2 text-slate-900 dark:text-slate-100" aria-busy="@busy">
+    <!-- Canonical Admin Portal Header (Compact, Transparent, Borderless — Never Shrinks) -->
+    <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+        <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">Received Requests</h1>
+                <span class="inline-flex items-center gap-1 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
+                    <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
+                    @(string.IsNullOrWhiteSpace(data?.Organisation) ? "HR Requests" : data!.Organisation)
+                </span>
+                @if (data is not null)
+                {
+                    <span class="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        @(data.OrganisationWide ? "Organisation-wide scope" : "Assigned / permitted scope")
+                    </span>
+                }
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                All received requests appear newest first. Filter by request type, status, or date and open any request to act on its approval workflow.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button"
+                    class="app-button app-button-neutral app-button-sm"
+                    title="@(isFullWidth ? "Switch to standard width" : "Expand to full width")"
+                    @onclick="ToggleFullWidthAsync">
+                <AppIcon Name="@(isFullWidth ? "fullscreen_exit" : "fullscreen")" Class="text-xs" />
+                <span>@(isFullWidth ? "Shrink View" : "Full Width")</span>
+            </button>
+            <button type="button"
+                    class="app-button app-button-secondary app-button-sm"
+                    disabled="@busy"
+                    @onclick="() => Load()">
+                <AppIcon Name="refresh" Class="text-xs" />
+                <span>Refresh</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Width-Responsive Content Wrapper -->
+    <div class="mx-auto w-full min-w-0 flex flex-col gap-2 transition-all duration-300 @(isFullWidth ? "max-w-none" : "max-w-7xl")">
+        @if (error is not null)
+        {
+            <div role="alert" class="flex items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-800 dark:text-rose-200">
+                <span>@error</span>
+                <button type="button" class="app-button app-button-ghost app-button-sm" @onclick="() => error = null">Dismiss</button>
+            </div>
+        }
+
+        <!-- Filter Panel & Inline KPI Bar -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 shadow-xs flex flex-col gap-2">
+            <!-- Quick Status Segmented Tabs + Inline KPI Metrics -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs" role="tablist" aria-label="Status quick filter">
+                    <button type="button"
+                            class="rounded-md px-2.5 py-1 font-semibold transition @(status == "all" ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200")"
+                            @onclick='() => QuickStatusAsync("all")'>
+                        All
+                    </button>
+                    <button type="button"
+                            class="rounded-md px-2.5 py-1 font-semibold transition @(status == "processing" ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200")"
+                            @onclick='() => QuickStatusAsync("processing")'>
+                        Processing
+                        @if (TotalProcessingCount > 0)
+                        {
+                            <span class="ml-1 rounded-full bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 dark:text-amber-300">@TotalProcessingCount</span>
+                        }
+                    </button>
+                    <button type="button"
+                            class="rounded-md px-2.5 py-1 font-semibold transition @(status == "final" ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200")"
+                            @onclick='() => QuickStatusAsync("final")'>
+                        Final
+                    </button>
+                </div>
+
+                @if (data is not null)
+                {
+                    <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+                            Matching: <strong class="text-slate-800 dark:text-slate-100">@TotalRequestsCount.ToString("N0")</strong>
+                        </span>
+                        <span>·</span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                            Processing: <strong class="text-slate-800 dark:text-slate-100">@TotalProcessingCount.ToString("N0")</strong>
+                        </span>
+                        <span>·</span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
+                            Categories: <strong class="text-slate-800 dark:text-slate-100">@data.Groups.Count</strong>
+                        </span>
+                    </div>
+                }
+            </div>
+
+            <!-- Filter Inputs -->
+            <fieldset class="flex flex-wrap items-end gap-2">
+                <label class="block flex-1 min-w-[14rem] text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    Search
+                    <input class="mt-1 block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                           placeholder="User name, staff name, or reference…"
+                           maxlength="250"
+                           @bind="search"
+                           @bind:event="oninput"
+                           @bind:after="SearchChanged" />
+                </label>
+
+                <label class="block min-w-[11rem] text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    Request type
+                    <select id="hr-request-type"
+                            class="mt-1 block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            @bind="selectedType"
+                            @bind:after="ApplyFilters">
+                        <option value="0">All request types</option>
+                        @foreach (var item in types)
+                        {
+                            <option value="@item.Id">@item.Name</option>
+                        }
+                    </select>
+                </label>
+
+                <label class="block min-w-[10rem] text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    Status
+                    <select id="hr-request-status"
+                            class="mt-1 block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            @bind="status"
+                            @bind:after="ApplyFilters">
+                        <option value="all">All statuses</option>
+                        <optgroup label="Status groups">
+                            <option value="processing">Processing</option>
+                            <option value="final">Final</option>
+                        </optgroup>
+                        <optgroup label="Request statuses">
+                            @foreach (var item in statuses)
+                            {
+                                <option value="@item.Id">@item.Name</option>
+                            }
+                        </optgroup>
+                    </select>
+                </label>
+
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    From
+                    <input id="hr-request-from"
+                           type="date"
+                           class="mt-1 block rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                           @bind="from"
+                           @bind:after="ApplyFilters" />
+                </label>
+
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    To
+                    <input id="hr-request-to"
+                           type="date"
+                           class="mt-1 block rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                           @bind="to"
+                           @bind:after="ApplyFilters" />
+                </label>
+
+                <div class="p-1">
+                    <button type="button"
+                            class="app-button app-button-neutral app-button-sm"
+                            disabled="@busy"
+                            @onclick="Reset">
+                        <AppIcon Name="close" Class="text-xs" />
+                        <span>Reset</span>
+                    </button>
+                </div>
+            </fieldset>
+        </section>
+
+        @if (busy && data is null)
+        {
+            <div role="status" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-xs text-slate-500 shadow-xs">
+                Loading received requests…
+            </div>
+        }
+        else if (data is not null)
+        {
+            <!-- 2-Panel Layout: Left Category Rail + Right Enterprise Data Table -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 items-start gap-2">
+                <!-- LEFT PANEL: Request Types -->
+                <aside class="lg:col-span-3 min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs flex flex-col gap-2">
+                    <div class="flex items-center justify-between px-1">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Request Types</h2>
+                        <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">@data.Groups.Count</span>
+                    </div>
+
+                    <nav class="flex flex-col gap-1.5 max-h-[34rem] overflow-y-auto pr-0.5" aria-label="Request types">
+                        <button type="button"
+                                class="w-full rounded-xl border p-2.5 text-left text-xs transition flex items-center justify-between gap-2 @(data.TypeId == 0 ? "border-teal-600 bg-teal-50/70 dark:bg-teal-950/50 dark:border-teal-500 shadow-xs ring-1 ring-teal-600" : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700")"
+                                disabled="@busy"
+                                @onclick="() => Select(0)">
+                            <div class="min-w-0">
+                                <span class="block font-semibold text-slate-900 dark:text-slate-100 truncate">All requests</span>
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400">@TotalRequestsCount total · @TotalProcessingCount processing</span>
+                            </div>
+                            <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0">
+                                @TotalRequestsCount
+                            </span>
+                        </button>
+
+                        @foreach (var group in data.Groups)
+                        {
+                            var isSelected = data.TypeId == group.Id;
+                            <button type="button"
+                                    class="w-full rounded-xl border p-2.5 text-left text-xs transition flex items-center justify-between gap-2 @(isSelected ? "border-teal-600 bg-teal-50/70 dark:bg-teal-950/50 dark:border-teal-500 shadow-xs ring-1 ring-teal-600" : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700")"
+                                    disabled="@busy"
+                                    @onclick="() => Select(group.Id)">
+                                <div class="min-w-0">
+                                    <span class="block font-semibold text-slate-900 dark:text-slate-100 truncate" title="@group.Name">@group.Name</span>
+                                    <span class="text-[11px] text-slate-500 dark:text-slate-400">@group.Count request@(group.Count == 1 ? "" : "s")</span>
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    @if (group.Processing > 0)
+                                    {
+                                        <span class="rounded-full bg-amber-100 dark:bg-amber-950/70 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300" title="Processing requests">
+                                            @group.Processing
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                            @group.Count
+                                        </span>
+                                    }
+                                </div>
+                            </button>
+                        }
+                    </nav>
+                </aside>
+
+                <!-- RIGHT PANEL: Received Requests Table -->
+                <div class="lg:col-span-9 min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs flex flex-col gap-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                @(data.TypeId == 0 ? "All Requests" : data.Groups.FirstOrDefault(g => g.Id == data.TypeId)?.Name ?? "Requests")
+                            </h2>
+                            <span class="rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                                @data.Items.Count shown
+                            </span>
+                            @if (busy)
+                            {
+                                <span role="status" class="text-[11px] font-medium text-teal-700 dark:text-teal-300">Updating…</span>
+                            }
+                        </div>
+
+                        @if (data.TotalPages > 1)
+                        {
+                            <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                Page <strong class="text-slate-800 dark:text-slate-200">@data.Page</strong> of <strong class="text-slate-800 dark:text-slate-200">@data.TotalPages</strong>
+                            </span>
+                        }
+                    </div>
+
+                    @if (data.Items.Count == 0)
+                    {
+                        <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                            No matching received requests found for the selected filters.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-[#f6f8fa] dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                    <tr>
+                                        <th class="px-3 py-2.5">Reference</th>
+                                        <th class="px-3 py-2.5">Applicant</th>
+                                        <th class="px-3 py-2.5">Request Type</th>
+                                        <th class="px-3 py-2.5">Submitted</th>
+                                        <th class="px-3 py-2.5">Status</th>
+                                        <th class="px-3 py-2.5 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                    @for (var i = 0; i < data.Items.Count; i++)
+                                    {
+                                        var row = data.Items[i];
+                                        var isAlt = i % 2 == 1;
+                                        <tr @key="row.Id" class="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/60 @(isAlt ? "bg-[#f3f8fd] dark:bg-slate-800/30" : "bg-white dark:bg-slate-900")">
+                                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                                <span class="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-md">
+                                                    @row.Reference
+                                                </span>
+                                            </td>
+                                            <td class="px-3 py-2.5 font-semibold text-slate-900 dark:text-slate-100">
+                                                @row.Applicant
+                                            </td>
+                                            <td class="px-3 py-2.5">
+                                                <span class="inline-flex rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                                    @row.Type
+                                                </span>
+                                            </td>
+                                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                                <div class="font-medium text-slate-800 dark:text-slate-200 leading-tight">@row.AppliedAt.ToString("dd MMM yyyy")</div>
+                                                <div class="text-[10px] text-slate-400 leading-tight mt-0.5">@row.AppliedAt.ToString("HH:mm")</div>
+                                            </td>
+                                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                                <span class="@GetStatusBadgeClass(row.Status, row.IsFinal)">
+                                                    @row.Status
+                                                </span>
+                                            </td>
+                                            <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                @if (!string.IsNullOrWhiteSpace(row.Url))
+                                                {
+                                                    <a href="@row.Url" class="app-button app-button-secondary app-button-sm">
+                                                        <span>Open request</span>
+                                                        <AppIcon Name="bi-arrow-up-right" Class="text-[11px]" />
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-[11px] text-slate-400">Details unavailable</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    @if (data.TotalPages > 1)
+                    {
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">
+                                Showing page <strong class="text-slate-800 dark:text-slate-200">@data.Page</strong> of <strong class="text-slate-800 dark:text-slate-200">@data.TotalPages</strong>
+                            </span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button"
+                                        class="app-button app-button-secondary app-button-sm"
+                                        disabled="@(busy || data.Page <= 1)"
+                                        @onclick="() => Page(data.Page - 1)">
+                                    <AppIcon Name="chevron_left" Class="text-xs" />
+                                    <span>Previous</span>
+                                </button>
+                                <button type="button"
+                                        class="app-button app-button-secondary app-button-sm"
+                                        disabled="@(busy || data.Page >= data.TotalPages)"
+                                        @onclick="() => Page(data.Page + 1)">
+                                    <span>Next</span>
+                                    <AppIcon Name="chevron_right" Class="text-xs" />
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
 </section>
+
 @code {
+    private const string FullWidthStorageKey = "hrm.hr-requests-inbox.full-width";
+
     private HRM.Services.HrInboxData? data;
-    private List<HRM.Services.HrRequestStatus> statuses=[];
-    private List<HRM.Services.HrRequestType> types=[];
-    private string search="",status="all";
-    private DateTime? from,to;
-    private bool busy,disposed;
+    private List<HRM.Services.HrRequestStatus> statuses = [];
+    private List<HRM.Services.HrRequestType> types = [];
+    private string search = "", status = "all";
+    private DateTime? from, to;
+    private bool busy, disposed, isFullWidth;
     private string? error;
-    private int selectedType,selectedPage=1,loadVersion;
+    private int selectedType, selectedPage = 1, loadVersion;
     private CancellationTokenSource? pendingLoad;
-    protected override Task OnInitializedAsync()=>Load();
-    private Task SearchChanged(){selectedPage=1;return Load(true);}
-    private Task ApplyFilters(){selectedPage=1;return Load();}
-    private Task Select(int id){selectedType=id;selectedPage=1;return Load();}
-    private Task Page(int page){selectedPage=page;return Load();}
-    private Task Reset(){search="";status="all";from=to=null;selectedType=0;selectedPage=1;return Load();}
-    private async Task Load(bool debounce=false)
+
+    private int TotalRequestsCount => data?.Groups.Sum(g => g.Count) ?? 0;
+    private int TotalProcessingCount => data?.Groups.Sum(g => g.Processing) ?? 0;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        pendingLoad?.Cancel();pendingLoad?.Dispose();pendingLoad=new();
-        var token=pendingLoad.Token;var version=++loadVersion;
-        var type=selectedType;var page=selectedPage;var text=search;var state=status;var start=from;var end=to;
-        busy=true;error=null;
+        if (!firstRender) return;
         try
         {
-            if(debounce)await Task.Delay(300,token);
-            var result=await Requests.LoadAsync(type,page,text,state,start,end,token);
-            if(disposed||version!=loadVersion||token.IsCancellationRequested)return;
-            data=result;statuses=result.Statuses;types=result.Types;selectedPage=result.Page;
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", FullWidthStorageKey);
+            if (string.Equals(saved, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                isFullWidth = true;
+                StateHasChanged();
+            }
         }
-        catch(OperationCanceledException) when(token.IsCancellationRequested) { }
-        catch(Exception ex)
-        {
-            if(disposed||version!=loadVersion)return;
-            data=null;Logger.LogError(ex,"Loading HR request inbox");
-            error=ex is UnauthorizedAccessException or InvalidOperationException?ex.Message:"Received requests could not be loaded. Refresh or contact HR.";
-        }
-        finally {if(!disposed&&version==loadVersion)busy=false;}
+        catch { }
     }
-    public void Dispose(){disposed=true;loadVersion++;pendingLoad?.Cancel();pendingLoad?.Dispose();}
+
+    private async Task ToggleFullWidthAsync()
+    {
+        isFullWidth = !isFullWidth;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", FullWidthStorageKey, isFullWidth ? "true" : "false"); }
+        catch { }
+    }
+
+    private Task QuickStatusAsync(string nextStatus)
+    {
+        status = nextStatus;
+        selectedPage = 1;
+        return Load();
+    }
+
+    private Task SearchChanged() { selectedPage = 1; return Load(true); }
+    private Task ApplyFilters() { selectedPage = 1; return Load(); }
+    private Task Select(int id) { selectedType = id; selectedPage = 1; return Load(); }
+    private Task Page(int page) { selectedPage = page; return Load(); }
+
+    private Task Reset()
+    {
+        search = "";
+        status = "all";
+        from = to = null;
+        selectedType = 0;
+        selectedPage = 1;
+        return Load();
+    }
+
+    private async Task Load(bool debounce = false)
+    {
+        pendingLoad?.Cancel();
+        pendingLoad?.Dispose();
+        pendingLoad = new();
+        var token = pendingLoad.Token;
+        var version = ++loadVersion;
+        var type = selectedType;
+        var page = selectedPage;
+        var text = search;
+        var state = status;
+        var start = from;
+        var end = to;
+
+        busy = true;
+        error = null;
+        try
+        {
+            if (debounce) await Task.Delay(300, token);
+            var result = await Requests.LoadAsync(type, page, text, state, start, end, token);
+            if (disposed || version != loadVersion || token.IsCancellationRequested) return;
+            data = result;
+            statuses = result.Statuses;
+            types = result.Types;
+            selectedPage = result.Page;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (disposed || version != loadVersion) return;
+            data = null;
+            Logger.LogError(ex, "Loading HR request inbox");
+            error = ex is UnauthorizedAccessException or InvalidOperationException
+                ? ex.Message
+                : "Received requests could not be loaded. Refresh or contact HR.";
+        }
+        finally
+        {
+            if (!disposed && version == loadVersion) busy = false;
+        }
+    }
+
+    private static string GetStatusBadgeClass(string? statusText, bool isFinal)
+    {
+        var s = statusText ?? "";
+        if (s.Contains("Reject", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Cancel", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Declin", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Revok", StringComparison.OrdinalIgnoreCase))
+        {
+            return "inline-flex rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800 dark:text-rose-300";
+        }
+
+        if (s.Contains("Return", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Revis", StringComparison.OrdinalIgnoreCase))
+        {
+            return "inline-flex rounded-full bg-purple-100 dark:bg-purple-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800 dark:text-purple-300";
+        }
+
+        if (s.Contains("Approv", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Complet", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Activ", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Issued", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Processed", StringComparison.OrdinalIgnoreCase)
+            || isFinal)
+        {
+            return "inline-flex rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300";
+        }
+
+        return "inline-flex rounded-full bg-amber-100 dark:bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300";
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        loadVersion++;
+        pendingLoad?.Cancel();
+        pendingLoad?.Dispose();
+    }
 }
