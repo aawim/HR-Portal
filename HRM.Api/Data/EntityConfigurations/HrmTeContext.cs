@@ -567,7 +567,7 @@ public partial class HrmTeContext : DbContext
         // Preserve the deployed legacy lookup table name; convention singularised it incorrectly.
         modelBuilder.Entity<HRM.Models.Archives.DayOfWeek>().ToTable("DayOfWeeks");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HrmTeContext).Assembly);
-
+        modelBuilder.ApplyTalentModel();
         modelBuilder.Entity<JobWorkTemplate>(entity =>
         {
             entity.ToTable("JobWorkTemplates");

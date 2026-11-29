@@ -293,6 +293,7 @@ public static class BackendServiceRegistration
         services.AddScoped<HRM.Services.Attendance.Deductions.AttendanceDeductionService>();
         services.AddScoped<HRM.Services.Interfaces.IAttendanceDeductionService>(p => p.GetRequiredService<HRM.Services.Attendance.Deductions.AttendanceDeductionService>());
         if (includeBackgroundWorkers) services.AddHostedService<HRM.Services.Attendance.Deductions.AttendanceDeductionWorker>();
+        if (includeBackgroundWorkers) services.AddHostedService<HRM.Services.TalentReminderWorker>();
 
         // Staff Goods Loan Management Services
         services.AddSingleton<HRM.Application.Features.GoodsLoans.IGoodsLoanScheduleCalculator, HRM.Application.Features.GoodsLoans.GoodsLoanScheduleCalculator>();

@@ -42,6 +42,7 @@ public partial class PermissionSettingsService
         new("Communication.Manage", "Manage Communication Hub", "Manage communication integrations, destinations, automation and delivery within the current tenant. Approved Admin Portal access is also required.", "Admin", "Settings"),
         new("Helpdesk.Agent", "Helpdesk Support Center Access", "Access the Online Portal Helpdesk Support Center (/online/support-center) to communicate with users, take over escalated bot chats, and save replies to the Knowledge Base.", "Online", "Intranet"),
         new("Helpdesk.Manage", "Manage Helpdesk Support", "Full Helpdesk Support Center access to manage live chats, resolve escalated conversations, and save articles to the Knowledge Base.", "Admin", "Settings"),
+        .. HRM.TalentManagement.Domain.Constants.TalentPermissions.AllDefinitions.Select(d => new CanonicalPermissionSpec(d.Key, d.Name, d.Description, "Admin", "HR")),
         // Individual & Identity
         new("Individual.View", "View Individual Registry", "View individual personal records and registry profiles.", "Admin", "HR"),
         new("Individual.Create", "Create Individual", "Register new individuals in the central registry.", "Admin", "HR"),
@@ -473,7 +474,17 @@ public partial class PermissionSettingsService
                     "Employee performance management, checklists, goals, and appraisals.",
                     [
                         new("admin-performance-hub", "Performance Management Hub & Evaluations", "/admin/performance", "Manage employee performance reviews, evaluations, and work priorities.",
-                            ["Employee.View", "Employee.Edit"])
+                            ["Employee.View", "Employee.Edit"]),
+                        new("admin-talent-overview", "Talent Overview & 9-Box Matrix", "/admin/talent", "Talent dashboard, interactive Performance vs Potential matrix, and employee talent assessments.",
+                            ["Talent.View", "Talent.ViewTeam", "Talent.ViewDepartment", "Talent.ViewOrganisation"]),
+                        new("admin-talent-cycles", "Talent Assessment Cycles & Frameworks", "/admin/talent/cycles", "Configure assessment frameworks, criteria weights, thresholds and assessment cycles.",
+                            ["Talent.ManageFrameworks", "Talent.ManageCycles"]),
+                        new("admin-talent-calibration", "Talent Calibration & Approval", "/admin/talent/calibration", "Calibrate, approve and finalise talent assessments.",
+                            ["Talent.Calibrate", "Talent.Approve", "Talent.Finalise", "Talent.Reopen"]),
+                        new("admin-talent-development", "Development Plans & Succession", "/admin/talent/development", "Individual development plans, critical positions and succession planning.",
+                            ["Talent.ManageDevelopmentPlans", "Talent.ManageSuccession"]),
+                        new("admin-talent-analytics", "Talent Analytics & Reports", "/admin/talent/analytics", "Workforce talent analytics and exports.",
+                            ["Talent.ViewAnalytics", "Talent.Export"])
                     ]),
                 new(
                     "admin-hr-payroll",

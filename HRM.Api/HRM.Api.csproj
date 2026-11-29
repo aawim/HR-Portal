@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>HRM</RootNamespace>
     <UserSecretsId>hrm-local-development-20261022</UserSecretsId>
-    <NuGetAudit>false</NuGetAudit>
+    <NuGetAudit>True</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
@@ -25,6 +25,9 @@
     <ProjectReference Include="../DHR.Communications/HRM.Communications.Contracts/HRM.Communications.Contracts.csproj" />
     <ProjectReference Include="../DHR.Communications/HRM.Communications/HRM.Communications.csproj" />
     <ProjectReference Include="../DHR.Communications/HRM.Communications.Infrastructure/HRM.Communications.Infrastructure.csproj" />
+    <ProjectReference Include="../DHR.TalentManagement/HRM.TalentManagement.Domain/HRM.TalentManagement.Domain.csproj" />
+    <ProjectReference Include="../DHR.TalentManagement/HRM.TalentManagement.Application/HRM.TalentManagement.Application.csproj" />
+    <ProjectReference Include="../DHR.TalentManagement/HRM.TalentManagement.Infrastructure/HRM.TalentManagement.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource LogicalName="HRM.Database.Scripts.20261029_RetireUnusedLegacyTables.sql" Include="Database\Scripts\20261029_RetireUnusedLegacyTables.sql" />
@@ -57,6 +60,7 @@
     <EmbeddedResource LogicalName="HRM.Database.Scripts.%(Filename)%(Extension)" Include="Database\Scripts\20261121_CommunicationDeliveries.sql" />
     <EmbeddedResource LogicalName="HRM.Database.Scripts.%(Filename)%(Extension)" Include="Database\Scripts\20261121_CommunicationRouting.sql" />
     <EmbeddedResource LogicalName="HRM.Database.Scripts.%(Filename)%(Extension)" Include="Database\Scripts\20261121_CommunicationPlatforms.sql" />
+    <EmbeddedResource LogicalName="HRM.Database.Scripts.%(Filename)%(Extension)" Include="Database\Scripts\20261129_TalentManagement.sql" />
   </ItemGroup>
 
   <ItemGroup>

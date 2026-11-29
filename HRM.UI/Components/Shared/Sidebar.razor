@@ -105,6 +105,7 @@
                                     @if (canViewStaff)
                                     {
                                         <NavItem Compact="collapsed" Href="/admin/hr/staff/manage" Icon="users" Text="Staff" />
+                                        <NavItem Compact="collapsed" Href="/admin/hr/talent" Icon="bi-grid-3x3-gap" Text="Talent Management" />
                                     }
                                     @if (canViewRecruitment)
                                     {
@@ -255,6 +256,7 @@
                             </text>)
 
                             @SectionGroup("emp-career", "Career & HR", @<text>
+                                <NavItem Compact="collapsed" Href="/online/talent" Icon="bi-grid-3x3-gap" Text="Talent Management" />
                                 <NavItem Compact="collapsed" Href="/online/staff-transfers" Icon="bi-arrow-left-right" Text="Transfers" />
                                 <NavItem Compact="collapsed" Href="/online/staff-separation" Icon="bi-box-arrow-right" Text="Separation" />
                                 <NavItem Compact="collapsed" Href="/online/recruitment" Icon="user-plus" Text="Internal Vacancies" />
@@ -593,7 +595,7 @@
         {
             if (path == "/admin" || path == "/admin/my/workspace" || path.StartsWith("/admin/hr/requests"))
                 return "admin-workspace";
-            if (path.StartsWith("/admin/hr/staff") || path.StartsWith("/admin/hr/recruitment") || path.StartsWith("/admin/hr/separations") || path.StartsWith("/admin/settings/leadership"))
+            if (path.StartsWith("/admin/hr/staff") || path.StartsWith("/admin/hr/talent") || path.StartsWith("/admin/hr/recruitment") || path.StartsWith("/admin/hr/separations") || path.StartsWith("/admin/settings/leadership"))
                 return "admin-people";
             if (path.StartsWith("/admin/attendance") || path.StartsWith("/admin/my/workspace/leave") || path.StartsWith("/admin/hr/work-planning") || path.StartsWith("/admin/hr/work-handovers"))
                 return "admin-time";
@@ -616,7 +618,7 @@
             return "emp-pay";
         if (path.StartsWith("/online/item-requests") || path.StartsWith("/online/my-assets") || path.StartsWith("/online/certificates") || path.StartsWith("/online/documents") || path.StartsWith("/online/signature"))
             return "emp-services";
-        if (path.StartsWith("/online/staff-transfers") || path.StartsWith("/online/staff-separation") || path.StartsWith("/online/recruitment") || path.StartsWith("/online/leadership"))
+        if (path.StartsWith("/online/talent") || path.StartsWith("/online/staff-transfers") || path.StartsWith("/online/staff-separation") || path.StartsWith("/online/recruitment") || path.StartsWith("/online/leadership"))
             return "emp-career";
         return "emp-overview";
     }

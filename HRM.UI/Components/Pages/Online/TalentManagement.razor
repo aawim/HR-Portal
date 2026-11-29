@@ -1,0 +1,359 @@
+@page "/online/talent"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using HRM.TalentManagement.Application.Abstractions
+@using HRM.TalentManagement.Application.Contracts
+@using HRM.TalentManagement.Domain.Constants
+@inject ITalentFrameworkService Frameworks
+@inject ITalentCycleService Cycles
+@inject ITalentMatrixService Matrix
+@inject ITalentAnalyticsService Analytics
+@inject ITalentAssessmentService Assessments
+@inject ITalentDevelopmentService Development
+@inject HRM.Services.ToastService Toast
+
+<PageTitle>Talent Management</PageTitle>
+<section class="w-full min-w-0 p-2 space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">Talent Management</h1>
+                <span class="inline-flex items-center gap-1 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
+                    <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>Performance and Potential
+                </span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Configure assessment cycles and review point-in-time employee placement in the 9-Box matrix.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="LoadAsync" disabled="@busy"><AppIcon Name="arrow-clockwise" />Refresh</button>
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="OpenFrameworkAsync" disabled="@(busy || frameworks.Count == 0)">Frameworks</button>
+            <button type="button" class="app-button app-button-primary app-button-sm" @onclick="OpenCycle"><AppIcon Name="plus-lg" />New cycle</button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div role="status" class="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            <span>@message</span><button type="button" class="font-bold text-slate-500" @onclick="() => message = null">✕</button>
+        </div>
+    }
+    @if (busy && dashboard is null)
+    {
+        <div class="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">Loading Talent workspace…</div>
+    }
+    else
+    {
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            @Metric("Eligible", dashboard?.TotalEligible ?? 0, "Employees in cycle")
+            @Metric("Evaluated", dashboard?.Evaluated ?? 0, $"{dashboard?.CompletionRatePercent ?? 0:0.#}% complete")
+            @Metric("Top Talent", dashboard?.TopTalent ?? 0, "Box 9")
+            @Metric("Development Plans", dashboard?.ActiveDevelopmentPlans ?? 0, "Active or approved")
+            @Metric("Succession Coverage", dashboard?.SuccessionCoveragePercent ?? 0, "Percent of critical roles", true)
+        </div>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
+                <div><h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">My assessment work</h2><p class="text-xs text-slate-500">Assessments assigned to you or awaiting your acknowledgement.</p></div>
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">@assessmentRows.Count</span>
+            </div>
+            @if (assessmentRows.Count == 0)
+            {
+                <p class="py-4 text-center text-xs text-slate-500">No assessment work is currently assigned.</p>
+            }
+            else
+            {
+                <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                    @foreach (var row in assessmentRows)
+                    {
+                        <a href="/online/talent/assessments/@row.AssessmentId" class="rounded-xl border border-slate-200 p-3 transition hover:border-teal-400 hover:bg-teal-50/40 dark:border-slate-700">
+                            <div class="flex items-start justify-between gap-2"><strong class="text-xs text-slate-900 dark:text-slate-100">@row.EmployeeName</strong><span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold">@row.Status</span></div>
+                            <p class="mt-1 text-[11px] text-slate-500">@row.CycleName</p>
+                            <p class="mt-2 text-[11px] font-semibold text-teal-700">Open assessment →</p>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (dashboard is not null && (dashboard.DepartmentComparison.Count > 0 || dashboard.Trend.Count > 0))
+        {
+            <div class="grid gap-4 xl:grid-cols-2">
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-2">
+                    <h2 class="text-sm font-bold">Department comparison</h2>
+                    @foreach (var group in dashboard.DepartmentComparison)
+                    {
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 rounded-lg bg-slate-50 p-2 text-[11px] dark:bg-slate-800"><span class="truncate font-semibold">@group.Group</span><span>P @group.AveragePerformance.ToString("0.#")</span><span>Pt @group.AveragePotential.ToString("0.#")</span></div>
+                    }
+                </section>
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-2">
+                    <h2 class="text-sm font-bold">Assessment trend</h2>
+                    @foreach (var point in dashboard.Trend)
+                    {
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 rounded-lg bg-slate-50 p-2 text-[11px] dark:bg-slate-800"><span class="truncate font-semibold">@point.CycleName</span><span>P @point.AveragePerformance.ToString("0.#")</span><span>Pt @point.AveragePotential.ToString("0.#")</span></div>
+                    }
+                </section>
+            </div>
+        }
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800"><div><h2 class="text-sm font-bold">My development plans</h2><p class="text-xs text-slate-500">Objectives and actions connected to Talent outcomes.</p></div><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold">@developmentPlans.Count</span></div>
+            @if (developmentPlans.Count == 0) { <p class="py-4 text-center text-xs text-slate-500">No development plan has been created yet.</p> }
+            @foreach (var plan in developmentPlans)
+            {
+                <article class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div class="flex flex-wrap items-center justify-between gap-2"><div><strong class="text-xs">@(string.IsNullOrWhiteSpace(plan.CareerPathway) ? plan.EmployeeName : plan.CareerPathway)</strong><p class="text-[10px] text-slate-500">@plan.EmployeeName</p></div><div class="flex items-center gap-1.5"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold">@plan.Status</span>@if (plan.Status == "Suggested") { <button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => ApprovePlanAsync(plan.PlanId)" disabled="@busy">Approve</button> }</div></div>
+                    <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-teal-500" style="width: @(plan.ProgressPercent)%"></div></div>
+                    <p class="mt-1 text-[11px] text-slate-500">@plan.ProgressPercent.ToString("0.#")% complete · @plan.Objectives.Count objectives</p>
+                    @if (plan.Status == "Active")
+                    {
+                        @foreach (var objective in plan.Objectives)
+                        {
+                            <div class="mt-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60"><p class="text-[11px] font-semibold">@objective.Objective</p>
+                                @foreach (var action in objective.Actions)
+                                {
+                                    var update = ProgressFor(action);
+                                    <div class="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_minmax(10rem,1fr)_auto] sm:items-end">
+                                        <div class="text-[11px]"><span>@action.Action</span><div class="text-[10px] text-slate-500">@action.Status · @action.ProgressPercent.ToString("0.#")%</div></div>
+                                        <label class="text-[10px]">Progress %<InputNumber class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="update.ProgressPercent" /></label>
+                                        <label class="text-[10px]">Completion evidence<InputText class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="update.CompletionEvidence" /></label>
+                                        <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => UpdateActionAsync(plan.PlanId, action.ActionId)" disabled="@busy">Update</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </article>
+            }
+        </section>
+
+        <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(20rem,4fr)]">
+            <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 dark:border-slate-800">
+                    <div><h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Performance vs Potential Matrix</h2><p class="text-xs text-slate-500">@matrix?.CycleName · @matrix?.PendingOrInsufficient pending or insufficient evidence</p></div>
+                    <select class="rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800" @bind="selectedCycle" @bind:after="CycleChangedAsync">
+                        <option value="">Latest cycle</option>@foreach (var cycle in cycles) { <option value="@cycle.CycleId">@cycle.Name</option> }
+                    </select>
+                </div>
+                <div class="grid gap-2 sm:grid-cols-3" aria-label="Nine box talent matrix">
+                    @foreach (var boxNumber in new[] { 7, 8, 9, 4, 5, 6, 1, 2, 3 })
+                    {
+                        var cell = matrix?.Cells.FirstOrDefault(x => x.BoxNumber == boxNumber);
+                        <article class="min-h-36 rounded-xl border border-slate-200 p-3 flex flex-col gap-2 dark:border-slate-700" style="border-top: 4px solid @(cell?.ColorHex ?? "#cbd5e1")">
+                            <div class="flex items-start justify-between gap-2"><h3 class="text-xs font-bold text-slate-900 dark:text-slate-100">@(cell?.Name ?? $"Box {boxNumber}")</h3><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">@(cell?.Count ?? 0)</span></div>
+                            <p class="line-clamp-3 text-[11px] text-slate-500">@cell?.Description</p>
+                            <span class="mt-auto text-[11px] font-semibold text-slate-600">@((cell?.PercentOfAssessed ?? 0).ToString("0.#"))% of assessed</span>
+                        </article>
+                    }
+                </div>
+                <p class="text-[11px] text-slate-500">Horizontal: Performance (Low → High). Vertical: Potential (Low → High). Employees without sufficient evidence remain outside the matrix.</p>
+            </section>
+
+            <aside class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                <div class="border-b border-slate-100 pb-2 dark:border-slate-800"><h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Assessment cycles</h2><p class="text-xs text-slate-500">Draft, publish and monitor organisation cycles.</p></div>
+                @if (cycles.Count == 0)
+                {
+                    <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">No assessment cycles yet.</div>
+                }
+                @foreach (var cycle in cycles)
+                {
+                    <article class="rounded-xl border border-slate-200 p-3 text-xs space-y-2 dark:border-slate-700">
+                        <div class="flex items-center justify-between gap-2"><strong>@cycle.Name</strong><span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold">@cycle.Status</span></div>
+                        <p class="text-slate-500">@cycle.PeriodStart.ToString("dd MMM yyyy") – @cycle.PeriodEnd.ToString("dd MMM yyyy") · @cycle.EmployeeCount employees</p>
+                        @if (cycle.Status == TalentCycleStatuses.Draft)
+                        {
+                            <button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => PublishAsync(cycle.CycleId)">Publish cycle</button>
+                        }
+                        else if (NextCycleStatus(cycle.Status) is { } nextStatus)
+                        {
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => OpenCycleAction(cycle, nextStatus)">Move to @CycleStatusLabel(nextStatus)</button>
+                                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => OpenCycleAction(cycle, null)">Cancel cycle</button>
+                            </div>
+                        }
+                    </article>
+                }
+            </aside>
+        </div>
+    }
+</section>
+
+@if (editingCycle)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true">
+        <EditForm Model="cycleModel" OnValidSubmit="SaveCycleAsync" class="w-full max-w-2xl rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900 space-y-3">
+            <DataAnnotationsValidator />
+            <div class="flex items-center justify-between"><h2 class="text-base font-bold">New assessment cycle</h2><button type="button" class="app-button app-button-ghost app-button-sm" @onclick="() => editingCycle = false">Close</button></div>
+            <label class="block text-xs font-medium text-slate-700 p-1">Cycle name<InputText class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.Name" /></label>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="block text-xs font-medium text-slate-700 p-1">Assessment type<InputSelect class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.AssessmentType"><option value="Annual">Annual</option><option value="SemiAnnual">Semi-annual</option><option value="Quarterly">Quarterly</option><option value="Probation">Probation</option><option value="DevelopmentReview">Development review</option></InputSelect></label>
+                <label class="block text-xs font-medium text-slate-700 p-1">Framework<InputSelect class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.DefaultFrameworkId"><option value="">Default framework</option>@foreach (var f in frameworks) { <option value="@f.FrameworkId">@f.Name</option> }</InputSelect></label>
+                <label class="block text-xs font-medium text-slate-700 p-1">Period start<InputDate class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.PeriodStart" /></label>
+                <label class="block text-xs font-medium text-slate-700 p-1">Period end<InputDate class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.PeriodEnd" /></label>
+                <label class="block text-xs font-medium text-slate-700 p-1 sm:col-span-2">Submission deadline<InputDate class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs" @bind-Value="cycleModel.SubmissionDeadline" /></label>
+            </div>
+            <div class="flex justify-end"><button type="submit" class="app-button app-button-primary app-button-sm" disabled="@busy">Save cycle</button></div>
+        </EditForm>
+    </div>
+}
+
+@if (actionCycle is not null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="cycle-action-title">
+        <div class="w-full max-w-lg rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+                <div><h2 id="cycle-action-title" class="text-base font-bold">@(actionTargetStatus is null ? "Cancel cycle" : $"Move to {CycleStatusLabel(actionTargetStatus)}")</h2><p class="text-xs text-slate-500">@actionCycle.Name · Current status: @CycleStatusLabel(actionCycle.Status)</p></div>
+                <button type="button" class="app-button app-button-ghost app-button-sm" @onclick="CloseCycleAction">Close</button>
+            </div>
+            <label class="block text-xs font-medium">Reason @(actionTargetStatus is null ? "(required)" : "(optional)")<InputTextArea class="mt-1 min-h-20 w-full rounded-lg border border-slate-300 p-2 text-xs" @bind-Value="actionReason" /></label>
+            <div class="flex justify-end gap-1.5">
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="CloseCycleAction">Back</button>
+                <button type="button" class="app-button @(actionTargetStatus is null ? "app-button-danger" : "app-button-primary") app-button-sm" @onclick="ApplyCycleActionAsync" disabled="@(busy || (actionTargetStatus is null && string.IsNullOrWhiteSpace(actionReason)))">Confirm</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (editingFramework)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="framework-title">
+        <div class="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900 space-y-3">
+            <div class="flex items-start justify-between gap-2"><div><h2 id="framework-title" class="text-base font-bold">Assessment framework</h2><p class="text-xs text-slate-500">Saving creates a new immutable version; published cycles retain their snapshot.</p></div><button type="button" class="app-button app-button-ghost app-button-sm" @onclick="CloseFramework">Close</button></div>
+            <label class="block text-xs font-medium">Framework<InputSelect class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="selectedFrameworkId" @bind:after="LoadFrameworkEditorAsync">@foreach (var framework in frameworks) { <option value="@framework.FrameworkId">@framework.Name (v@framework.ActiveVersionNumber)</option> }</InputSelect></label>
+            <div class="grid gap-2 sm:grid-cols-4">
+                <label class="text-xs font-medium sm:col-span-2">Name<InputText class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="frameworkModel.Name" /></label>
+                <label class="text-xs font-medium">Low upper threshold<InputNumber class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="frameworkModel.LowUpperThreshold" /></label>
+                <label class="text-xs font-medium">High lower threshold<InputNumber class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="frameworkModel.HighLowerThreshold" /></label>
+                <label class="text-xs font-medium sm:col-span-4">Version notes<InputText class="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="frameworkModel.VersionNotes" /></label>
+            </div>
+            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table class="w-full min-w-[44rem] text-left text-xs"><thead class="bg-slate-50 dark:bg-slate-800"><tr><th class="p-2">Criterion</th><th class="p-2">Dimension</th><th class="p-2">Weight %</th><th class="p-2">Mandatory</th><th class="p-2">Evidence required</th></tr></thead>
+                    <tbody>@foreach (var criterion in frameworkModel.Criteria) { <tr class="border-t border-slate-200 dark:border-slate-700"><td class="p-2"><strong>@criterion.Name</strong><div class="text-[10px] text-slate-500">@criterion.Code</div></td><td class="p-2">@criterion.Dimension</td><td class="p-2"><InputNumber class="w-24 rounded-lg border border-slate-300 p-1.5 text-xs" @bind-Value="criterion.WeightPercent" /></td><td class="p-2"><InputCheckbox @bind-Value="criterion.IsMandatory" /></td><td class="p-2"><InputCheckbox @bind-Value="criterion.MandatoryEvidence" /></td></tr> }</tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[11px] text-slate-500">Performance criteria: @CriterionTotal(TalentDimensions.Performance)% · Potential criteria: @CriterionTotal(TalentDimensions.Potential)%</p><button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveFrameworkAsync" disabled="@busy">Save new version</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool busy = true, editingCycle, editingFramework;
+    private string? message;
+    private int? selectedCycle;
+    private List<TalentCycleDto> cycles = [];
+    private List<TalentFrameworkSummaryDto> frameworks = [];
+    private List<TalentAssessmentListItemDto> assessmentRows = [];
+    private List<TalentDevelopmentPlanDto> developmentPlans = [];
+    private TalentMatrixDto? matrix;
+    private TalentDashboardDto? dashboard;
+    private TalentCycleDto? actionCycle;
+    private string? actionTargetStatus;
+    private string actionReason = string.Empty;
+    private SaveTalentCycleRequest cycleModel = NewCycle();
+    private int? selectedFrameworkId;
+    private SaveTalentFrameworkRequest frameworkModel = new();
+    private readonly Dictionary<int, ProgressInput> progressInputs = [];
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        busy = true;
+        try
+        {
+            frameworks = (await Frameworks.ListAsync()).ToList();
+            if (frameworks.Count == 0) { await Frameworks.EnsureDefaultFrameworkAsync(); frameworks = (await Frameworks.ListAsync()).ToList(); }
+            cycles = (await Cycles.ListAsync()).ToList();
+            matrix = await Matrix.GetMatrixAsync(new() { CycleId = selectedCycle });
+            dashboard = await Analytics.GetDashboardAsync(selectedCycle);
+            assessmentRows = (await Assessments.ListAsync(new() { MineAsEvaluator = true, PendingOnly = true, PageSize = 12 })).Items.ToList();
+            developmentPlans = (await Development.ListAsync(null)).ToList();
+            progressInputs.Clear();
+            foreach (var action in developmentPlans.SelectMany(x => x.Objectives).SelectMany(x => x.Actions))
+                progressInputs[action.ActionId] = new() { ProgressPercent = action.ProgressPercent, CompletionEvidence = action.CompletionEvidence };
+        }
+        catch (Exception ex) { message = ex.Message; }
+        finally { busy = false; }
+    }
+    private RenderFragment Metric(string label, decimal value, string note, bool percent = false) => @<article class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900"><p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">@label</p><p class="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">@value.ToString("0.#")@(percent ? "%" : "")</p><p class="text-[11px] text-slate-500">@note</p></article>;
+    private void OpenCycle() { cycleModel = NewCycle(); editingCycle = true; }
+    private static SaveTalentCycleRequest NewCycle() { var now = DateTime.Today; return new() { Name = $"Annual Talent Assessment {now.Year}", PeriodStart = new(now.Year, 1, 1), PeriodEnd = new(now.Year, 12, 31), SubmissionDeadline = new(now.Year + 1, 1, 31) }; }
+    private async Task SaveCycleAsync() { busy = true; try { var result = await Cycles.SaveAsync(cycleModel); message = result.Message; if (result.Success) { Toast.Success(result.Message); editingCycle = false; await LoadAsync(); } else Toast.Error(result.Message); } finally { busy = false; } }
+    private async Task PublishAsync(int id) { busy = true; try { var result = await Cycles.PublishAsync(id); message = result.Message; if (result.Success) { Toast.Success(result.Message); await LoadAsync(); } else Toast.Error(result.Message); } finally { busy = false; } }
+    private async Task OpenFrameworkAsync() { selectedFrameworkId ??= frameworks.FirstOrDefault(x => x.IsDefault)?.FrameworkId ?? frameworks[0].FrameworkId; editingFramework = true; await LoadFrameworkEditorAsync(); }
+    private void CloseFramework() { editingFramework = false; frameworkModel = new(); }
+    private async Task LoadFrameworkEditorAsync()
+    {
+        if (!selectedFrameworkId.HasValue) return;
+        var summary = frameworks.First(x => x.FrameworkId == selectedFrameworkId.Value);
+        var version = await Frameworks.GetActiveVersionAsync(selectedFrameworkId.Value);
+        if (version is null) { message = "The active framework version could not be loaded."; return; }
+        frameworkModel = new()
+        {
+            FrameworkId = summary.FrameworkId, Code = summary.Code, Name = summary.Name, Description = summary.Description, IsDefault = summary.IsDefault,
+            JobFamily = summary.JobFamily, GradeCode = summary.GradeCode, JobTypeId = summary.JobTypeId, OrganisationStructureId = summary.OrganisationStructureId,
+            EmployeeCategory = summary.EmployeeCategory, EffectiveFrom = DateTime.Today, LowUpperThreshold = version.LowUpperThreshold, HighLowerThreshold = version.HighLowerThreshold,
+            MinimumEvaluatorSources = version.MinimumEvaluatorSources, MinimumPeerRespondents = version.MinimumPeerRespondents,
+            Criteria = version.Criteria.Select(x => new SaveTalentCriterion { Code = x.Code, Dimension = x.Dimension, Name = x.Name, Description = x.Description, WeightPercent = x.WeightPercent, IsMandatory = x.IsMandatory, MandatoryEvidence = x.MandatoryEvidence, Anchors = x.Anchors.ToList() }).ToList(),
+            SourceWeights = version.SourceWeights.ToList()
+        };
+    }
+    private decimal CriterionTotal(string dimension) => frameworkModel.Criteria.Where(x => x.Dimension == dimension).Sum(x => x.WeightPercent);
+    private async Task SaveFrameworkAsync()
+    {
+        busy = true;
+        try
+        {
+            var result = await Frameworks.SaveAsync(frameworkModel); message = result.Message;
+            if (result.Success) { Toast.Success(result.Message); editingFramework = false; await LoadAsync(); } else Toast.Error(result.Message);
+        }
+        catch (Exception ex) { message = ex.Message; Toast.Error(ex.Message); }
+        finally { busy = false; }
+    }
+    private ProgressInput ProgressFor(TalentDevelopmentActionDto action) => progressInputs.TryGetValue(action.ActionId, out var value) ? value : progressInputs[action.ActionId] = new() { ProgressPercent = action.ProgressPercent, CompletionEvidence = action.CompletionEvidence };
+    private async Task ApprovePlanAsync(int planId) => await RunDevelopmentActionAsync(() => Development.ApproveAsync(planId));
+    private async Task UpdateActionAsync(int planId, int actionId)
+    {
+        var update = progressInputs[actionId];
+        await RunDevelopmentActionAsync(() => Development.UpdateProgressAsync(new() { PlanId = planId, ActionId = actionId, ProgressPercent = update.ProgressPercent, CompletionEvidence = update.CompletionEvidence }));
+    }
+    private async Task RunDevelopmentActionAsync(Func<Task<TalentActionResult>> action)
+    {
+        busy = true;
+        try { var result = await action(); message = result.Message; if (result.Success) { Toast.Success(result.Message); await LoadAsync(); } else Toast.Error(result.Message); }
+        catch (Exception ex) { message = ex.Message; Toast.Error(ex.Message); }
+        finally { busy = false; }
+    }
+    private sealed class ProgressInput { public decimal ProgressPercent { get; set; } public string? CompletionEvidence { get; set; } }
+    private void OpenCycleAction(TalentCycleDto cycle, string? targetStatus) { actionCycle = cycle; actionTargetStatus = targetStatus; actionReason = string.Empty; }
+    private void CloseCycleAction() { actionCycle = null; actionTargetStatus = null; actionReason = string.Empty; }
+    private async Task ApplyCycleActionAsync()
+    {
+        if (actionCycle is null) return; busy = true;
+        try
+        {
+            var result = actionTargetStatus is null
+                ? await Cycles.CancelAsync(actionCycle.CycleId, actionReason)
+                : await Cycles.AdvanceAsync(actionCycle.CycleId, actionTargetStatus, string.IsNullOrWhiteSpace(actionReason) ? null : actionReason);
+            message = result.Message;
+            if (result.Success) { Toast.Success(result.Message); CloseCycleAction(); await LoadAsync(); } else Toast.Error(result.Message);
+        }
+        catch (Exception ex) { message = ex.Message; Toast.Error(ex.Message); }
+        finally { busy = false; }
+    }
+    private static string? NextCycleStatus(string status) => status switch
+    {
+        TalentCycleStatuses.Published => TalentCycleStatuses.InProgress,
+        TalentCycleStatuses.InProgress => TalentCycleStatuses.Submitted,
+        TalentCycleStatuses.Submitted => TalentCycleStatuses.Calibration,
+        TalentCycleStatuses.Calibration => TalentCycleStatuses.PendingApproval,
+        TalentCycleStatuses.PendingApproval => TalentCycleStatuses.Approved,
+        TalentCycleStatuses.Approved => TalentCycleStatuses.Finalised,
+        TalentCycleStatuses.Finalised => TalentCycleStatuses.Archived,
+        _ => null
+    };
+    private static string CycleStatusLabel(string status) => status switch
+    {
+        TalentCycleStatuses.InProgress => "In progress",
+        TalentCycleStatuses.PendingApproval => "Pending approval",
+        _ => string.Concat(status.Select((character, index) => index > 0 && char.IsUpper(character) ? $" {character}" : character.ToString()))
+    };
+    private Task CycleChangedAsync() => LoadAsync();
+}

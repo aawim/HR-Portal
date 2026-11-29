@@ -30,6 +30,25 @@ public static class ApiClientRegistration
         foreach (var contract in ApplicationContractCatalog.All)
             services.AddScoped(contract, provider => create.MakeGenericMethod(contract).Invoke(null, [provider.GetRequiredService<IApiOperationClient>()])!);
         services.AddScoped<IUserContextService, EmployeeContextClient>();
+        services.AddScoped<HRM.UI.Services.TalentApiClient>(provider =>
+        {
+            var origins = provider.GetRequiredService<BackendOrigins>();
+            var handler = new CircuitBackendHandler(
+                provider.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>(),
+                provider.GetRequiredService<BackendSessionStore>(), provider.GetRequiredService<IHttpClientFactory>(), origins,
+                provider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                provider.GetRequiredService<ILogger<BackendSession>>());
+            return new HRM.UI.Services.TalentApiClient(new HttpClient(handler) { BaseAddress = origins.Api });
+        });
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentFrameworkService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentCycleService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentMatrixService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentAnalyticsService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentAssessmentService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentCalibrationService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentDevelopmentService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentSuccessionService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
+        services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentInsightService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
         services.AddScoped<HRM.UI.Services.Recruitment.IRecruitmentApiClient>(provider =>
         {
             var origins = provider.GetRequiredService<BackendOrigins>();
