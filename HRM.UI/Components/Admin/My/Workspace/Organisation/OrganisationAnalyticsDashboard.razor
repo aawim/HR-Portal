@@ -171,7 +171,7 @@
         <!-- 2. Talent Flow Chart + Department Headcount Breakdown -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-2">
             <!-- Talent Flow: New Hires vs Departures (7 Cols — Grouped Bars + Net Growth Spline) -->
-            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between gap-3">
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs flex flex-col justify-between gap-2">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h3 class="text-base font-bold text-slate-900 dark:text-white">Talent Flow: New Hires vs Departures</h3>
@@ -325,7 +325,7 @@
             </div>
 
             <!-- Department Headcount Distribution (5 Cols — Donut Chart & Pillars) -->
-            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between gap-4">
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs flex flex-col justify-between gap-2">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <h3 class="text-base font-bold text-slate-900 dark:text-white">Department Headcount</h3>
@@ -431,7 +431,7 @@
         <!-- 3. Gender Representation, Employment Type Distribution & Recruitment Efficiency -->
         <section class="grid grid-cols-1 md:grid-cols-3 gap-2">
             <!-- Gender Representation -->
-            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
                 <div class="flex items-center justify-between">
                     <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                         <i class="bi bi-pie-chart text-blue-600" aria-hidden="true"></i>
@@ -463,7 +463,7 @@
             </div>
 
             <!-- Employment Type Distribution -->
-            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
                 <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <i class="bi bi-building text-emerald-600" aria-hidden="true"></i>
                     <span>Employment Type Mix</span>
@@ -480,7 +480,7 @@
             </div>
 
             <!-- Recruitment Efficiency -->
-            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
                 <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <i class="bi bi-speedometer2 text-amber-600" aria-hidden="true"></i>
                     <span>Recruitment Efficiency</span>
@@ -509,7 +509,7 @@
         <!-- 4. Executive Department Ledger & Talent Momentum -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-2">
             <!-- Department Ledger (5 Cols) -->
-            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-3">
                 <div class="flex items-center justify-between">
                     <div>
                         <h3 class="text-sm font-bold text-slate-900 dark:text-white">Department Ledger</h3>
@@ -520,20 +520,20 @@
                     <table class="w-full text-left text-xs">
                         <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
                             <tr>
-                                <th class="p-2.5">Department</th>
-                                <th class="p-2.5 text-right">Staff</th>
-                                <th class="p-2.5 text-right">Teams</th>
-                                <th class="p-2.5 text-right">Base Payroll</th>
+                                <th class="p-3">Department</th>
+                                <th class="p-3 text-right">Staff</th>
+                                <th class="p-3 text-right">Teams</th>
+                                <th class="p-3 text-right">Base Payroll</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @foreach (var dept in data.Departments)
                             {
                                 <tr class="hover:bg-slate-50/60">
-                                    <td class="p-2.5 font-semibold text-slate-800">@dept.DepartmentName</td>
-                                    <td class="p-2.5 text-right font-mono">@dept.Headcount</td>
-                                    <td class="p-2.5 text-right font-mono text-slate-600">@dept.TeamCount</td>
-                                    <td class="p-2.5 text-right font-mono text-slate-800">@FormatCompactMvr(dept.MonthlyBasicPayroll)</td>
+                                    <td class="p-3 font-semibold text-slate-800">@dept.DepartmentName</td>
+                                    <td class="p-3 text-right font-mono">@dept.Headcount</td>
+                                    <td class="p-3 text-right font-mono text-slate-600">@dept.TeamCount</td>
+                                    <td class="p-3 text-right font-mono text-slate-800">@FormatCompactMvr(dept.MonthlyBasicPayroll)</td>
                                 </tr>
                             }
                         </tbody>
@@ -542,7 +542,7 @@
             </div>
 
             <!-- Talent Momentum: Recent Hires & Work Anniversaries (7 Cols) -->
-            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h3 class="text-sm font-bold text-slate-900 dark:text-white">Talent Momentum: Recent Hires &amp; Milestones</h3>
@@ -568,10 +568,10 @@
                         <table class="w-full text-left text-xs">
                             <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
                                 <tr>
-                                    <th class="p-2.5">Employee</th>
-                                    <th class="p-2.5">Position &amp; Dept</th>
-                                    <th class="p-2.5">Joined</th>
-                                    <th class="p-2.5">Status</th>
+                                    <th class="p-3">Employee</th>
+                                    <th class="p-3">Position &amp; Dept</th>
+                                    <th class="p-3">Joined</th>
+                                    <th class="p-3">Status</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -584,13 +584,13 @@
                                     @foreach (var h in data.RecentHires)
                                     {
                                         <tr class="hover:bg-slate-50/60">
-                                            <td class="p-2.5 font-semibold text-slate-900">@h.FullName</td>
-                                            <td class="p-2.5">
+                                            <td class="p-3 font-semibold text-slate-900">@h.FullName</td>
+                                            <td class="p-3">
                                                 <div class="font-medium text-slate-800">@h.PositionTitle</div>
                                                 <div class="text-[11px] text-slate-500">@h.DepartmentName</div>
                                             </td>
-                                            <td class="p-2.5 text-slate-600">@h.JoinedDate.ToString("dd MMM yyyy")</td>
-                                            <td class="p-2.5">
+                                            <td class="p-3 text-slate-600">@h.JoinedDate.ToString("dd MMM yyyy")</td>
+                                            <td class="p-3">
                                                 <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold @(h.InProbation ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")">
                                                     @(h.InProbation ? "Probation" : "Confirmed")
                                                 </span>
@@ -608,10 +608,10 @@
                         <table class="w-full text-left text-xs">
                             <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
                                 <tr>
-                                    <th class="p-2.5">Employee</th>
-                                    <th class="p-2.5">Department</th>
-                                    <th class="p-2.5">Milestone</th>
-                                    <th class="p-2.5">Date</th>
+                                    <th class="p-3">Employee</th>
+                                    <th class="p-3">Department</th>
+                                    <th class="p-3">Milestone</th>
+                                    <th class="p-3">Date</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -624,14 +624,14 @@
                                     @foreach (var a in data.UpcomingAnniversaries)
                                     {
                                         <tr class="hover:bg-slate-50/60">
-                                            <td class="p-2.5 font-semibold text-slate-900">@a.FullName</td>
-                                            <td class="p-2.5 text-slate-600">@a.DepartmentName</td>
-                                            <td class="p-2.5">
+                                            <td class="p-3 font-semibold text-slate-900">@a.FullName</td>
+                                            <td class="p-3 text-slate-600">@a.DepartmentName</td>
+                                            <td class="p-3">
                                                 <span class="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-semibold text-blue-800">
                                                     @a.YearsCompleted yr@(a.YearsCompleted == 1 ? "" : "s")
                                                 </span>
                                             </td>
-                                            <td class="p-2.5 text-slate-600">@a.AnniversaryDate.ToString("dd MMM yyyy")</td>
+                                            <td class="p-3 text-slate-600">@a.AnniversaryDate.ToString("dd MMM yyyy")</td>
                                         </tr>
                                     }
                                 }

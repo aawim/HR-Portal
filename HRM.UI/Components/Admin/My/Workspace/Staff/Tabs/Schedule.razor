@@ -11,7 +11,7 @@
 @inject HRM.WorkPlanning.Abstractions.IManualWorkAssignmentService ManualAssignments
 
 
-<section class="w-full min-w-0 flex flex-col gap-3 text-slate-900 dark:text-slate-100" aria-label="Staff schedule">
+<section class="w-full min-w-0 p-2 flex flex-col gap-2 text-slate-900 dark:text-slate-100" aria-label="Staff schedule">
     <!-- Compact Header (no background/border) -->
     <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
         <div class="min-w-0">
@@ -84,50 +84,61 @@
             <p class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-600 dark:text-slate-300">Viewing only. Contact HR to change schedules.</p>
         }
 
-        <div class="schedule-cards-grid">
-            <AssignTemplateDrawer IsOpen="@IsTemplateDrawerOpen"
-                                  IsOpenChanged="@HandleTemplateDrawerVisibilityChanged"
-                                  StaffId="@schedule.IndividualId"
-                                  JobId="@schedule.JobId"
-                                  OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
-                                  StaffName="@schedule.EmployeeName"
-                                  OfficialSchedule="@schedule.CurrentTemplates.FirstOrDefault(x => x.SchedulePurpose == "Official")"
-                                  SchedulePurpose="@selectedSchedulePurpose"
-                                  CurrentAssignment="@selectedTemplateAssignment"
-                                  OnSaved="@HandleTemplateAssignmentSavedAsync" />
+        <AssignTemplateDrawer IsOpen="@IsTemplateDrawerOpen"
+                              IsOpenChanged="@HandleTemplateDrawerVisibilityChanged"
+                              StaffId="@schedule.IndividualId"
+                              JobId="@schedule.JobId"
+                              OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
+                              StaffName="@schedule.EmployeeName"
+                              OfficialSchedule="@schedule.CurrentTemplates.FirstOrDefault(x => x.SchedulePurpose == "Official")"
+                              SchedulePurpose="@selectedSchedulePurpose"
+                              IsEditing="@isEditingTemplateAssignment"
+                              CurrentAssignment="@selectedTemplateAssignment"
+                              OnRemoveRequested="@(item => OpenTemplateRemovalAsync(selectedSchedulePurpose, item))"
+                              OnSaved="@HandleTemplateAssignmentSavedAsync" />
 
-            <ManualAssignmentDrawer IsOpen="@IsManualAssignmentDrawerOpen"
-                                    IsOpenChanged="@HandleManualDrawerVisibilityChanged"
-                                    StaffId="@schedule.IndividualId"
-                                    JobId="@schedule.JobId"
-                                    OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
-                                    Assignment="@selectedManualAssignment"
-                                    IsEditing="@(activePanel == SchedulePanel.EditManualAssignment)"
-                                    OnSaved="@HandleManualAssignmentSavedAsync" />
-        </div>
+        <RemoveTemplateAssignmentDialog IsOpen="@IsTemplateRemovalOpen"
+                                        IsOpenChanged="@HandleTemplateRemovalVisibilityChanged"
+                                        JobId="@schedule.JobId"
+                                        Assignment="@selectedTemplateAssignment"
+                                        OnEditInstead="@(item => OpenTemplateEditAsync(item.SchedulePurpose, item))"
+                                        OnRemoved="@HandleTemplateAssignmentRemovedAsync" />
+
+        <ManualAssignmentDrawer IsOpen="@IsManualAssignmentDrawerOpen"
+                                IsOpenChanged="@HandleManualDrawerVisibilityChanged"
+                                StaffId="@schedule.IndividualId"
+                                JobId="@schedule.JobId"
+                                OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
+                                Assignment="@selectedManualAssignment"
+                                IsEditing="@(activePanel == SchedulePanel.EditManualAssignment)"
+                                OnSaved="@HandleManualAssignmentSavedAsync" />
 
         <div class="schedule-cards-grid">
             @foreach (var purpose in new[] { "Official", "Duty" })
             {
+                var cardPurpose = purpose;
                 <TemplateAssignmentCard StaffId="@schedule.IndividualId"
-                                        SchedulePurpose="@purpose"
+                                        SchedulePurpose="@cardPurpose"
                                         JobId="@schedule.JobId"
                                         OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
-                                        CurrentAssignment="@schedule.CurrentTemplates.FirstOrDefault(x => x.SchedulePurpose == purpose)"
-                                        CurrentAssignments="@schedule.CurrentTemplates.Where(x => x.SchedulePurpose == purpose).ToList()"
+                                        CurrentAssignment="@schedule.CurrentTemplates.FirstOrDefault(x => x.SchedulePurpose == cardPurpose)"
+                                        CurrentAssignments="@schedule.CurrentTemplates.Where(x => x.SchedulePurpose == cardPurpose).ToList()"
                                         HasDefaultOfficialSchedule="@(schedule.CurrentTemplates.Any(x => x.SchedulePurpose == "Official") || schedule.TemplateHistory.Any(x => x.SchedulePurpose == "Official" && x.IsActive && (!x.EffectiveTo.HasValue || x.EffectiveTo.Value.Date >= DateTime.UtcNow.AddHours(5).Date)))"
-                                        History="@schedule.TemplateHistory.Where(x => x.SchedulePurpose == purpose).ToList()"
+                                        History="@schedule.TemplateHistory.Where(x => x.SchedulePurpose == cardPurpose).ToList()"
                                         IsDisabled="@(!schedule.HasActiveJob || !canManageSchedules)"
-                                        OnAssignRequested="@(() => OpenTemplateAssignmentForPurposeAsync(purpose))"
+                                        OnAssignRequested="@(() => OpenTemplateAssignmentForPurposeAsync(cardPurpose))"
+                                        OnAddRequested="@(() => OpenTemplateAddAsync(cardPurpose))"
+                                        OnEditRequested="@(item => OpenTemplateEditAsync(cardPurpose, item))"
+                                        OnRemoveRequested="@(item => OpenTemplateRemovalAsync(cardPurpose, item))"
                                         OnChanged="@HandleScheduleChangedAsync" />
             }
         </div>
 
-        <details class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            <summary class="cursor-pointer bg-slate-50/80 dark:bg-slate-800/60 px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 select-none">
+        <details class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <summary class="cursor-pointer bg-slate-50/80 dark:bg-slate-800/60 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 select-none">
                 Duty Exceptions &amp; One-Off Assignments (@schedule.ManualAssignments.Count)
             </summary>
-            <div class="p-3 border-t border-slate-200 dark:border-slate-800">
+            <div class="p-2 border-t border-slate-200 dark:border-slate-800">
                 <ManualAssignmentCard StaffId="@schedule.IndividualId"
                                       JobId="@schedule.JobId"
                                       OrganisationBusinessEntityId="@schedule.OrganisationBusinessEntityId"
@@ -149,7 +160,7 @@
     .schedule-cards-grid {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        gap: 0.75rem;
+        gap: 0.5rem;
         align-items: start;
     }
 
@@ -173,6 +184,7 @@
 
     private int loadedStaffId;
     private string selectedSchedulePurpose = "Official";
+    private bool isEditingTemplateAssignment;
 
     private SchedulePanel activePanel =
         SchedulePanel.None;
@@ -202,6 +214,10 @@
     private bool IsTemplateDrawerOpen =>
         activePanel ==
         SchedulePanel.AssignTemplate;
+
+    private bool IsTemplateRemovalOpen =>
+        activePanel ==
+        SchedulePanel.RemoveTemplate;
 
     private bool IsManualAssignmentDrawerOpen =>
         activePanel ==
@@ -316,22 +332,47 @@
         => OpenTemplateAssignmentForPurposeAsync("Official");
 
     private Task OpenTemplateAssignmentForPurposeAsync(string purpose)
+        => OpenTemplateAddAsync(purpose);
+
+    private Task OpenTemplateAddAsync(string purpose)
     {
-        if (schedule is null ||
-            !schedule.HasActiveJob)
-        {
+        if (schedule is null || !schedule.HasActiveJob)
             return Task.CompletedTask;
-        }
 
         selectedSchedulePurpose = purpose;
-        selectedTemplateAssignment = purpose == "Duty" ? null : schedule.CurrentTemplates.FirstOrDefault(x => x.SchedulePurpose == purpose);
+        selectedTemplateAssignment = null;
+        isEditingTemplateAssignment = false;
+        selectedManualAssignment = null;
 
-        selectedManualAssignment =
-            null;
+        OpenPanel(SchedulePanel.AssignTemplate);
+        return Task.CompletedTask;
+    }
 
-        OpenPanel(
-            SchedulePanel.AssignTemplate);
+    private Task OpenTemplateEditAsync(string purpose, CurrentWorkTemplateAssignmentDto assignment)
+    {
+        if (schedule is null || !schedule.HasActiveJob || assignment.IsInherited)
+            return Task.CompletedTask;
 
+        selectedSchedulePurpose = purpose;
+        selectedTemplateAssignment = assignment;
+        isEditingTemplateAssignment = true;
+        selectedManualAssignment = null;
+
+        OpenPanel(SchedulePanel.AssignTemplate);
+        return Task.CompletedTask;
+    }
+
+    private Task OpenTemplateRemovalAsync(string purpose, CurrentWorkTemplateAssignmentDto assignment)
+    {
+        if (schedule is null || !schedule.HasActiveJob || assignment.IsInherited)
+            return Task.CompletedTask;
+
+        selectedSchedulePurpose = purpose;
+        selectedTemplateAssignment = assignment;
+        isEditingTemplateAssignment = false;
+        selectedManualAssignment = null;
+
+        OpenPanel(SchedulePanel.RemoveTemplate);
         return Task.CompletedTask;
     }
 
@@ -342,9 +383,17 @@
             activePanel ==
                 SchedulePanel.AssignTemplate)
         {
-            selectedTemplateAssignment =
-                null;
+            selectedTemplateAssignment = null;
+            isEditingTemplateAssignment = false;
+            ClosePanel();
+        }
+    }
 
+    private void HandleTemplateRemovalVisibilityChanged(bool isOpen)
+    {
+        if (!isOpen && activePanel == SchedulePanel.RemoveTemplate)
+        {
+            selectedTemplateAssignment = null;
             ClosePanel();
         }
     }
@@ -352,8 +401,19 @@
     private async Task HandleTemplateAssignmentSavedAsync()
     {
         ToastService.Success("Schedule saved.");
-        selectedTemplateAssignment =
-            null;
+        selectedTemplateAssignment = null;
+        isEditingTemplateAssignment = false;
+
+        ClosePanel();
+
+        await LoadScheduleAsync();
+    }
+
+    private async Task HandleTemplateAssignmentRemovedAsync()
+    {
+        ToastService.Success("Schedule removed.");
+        selectedTemplateAssignment = null;
+        isEditingTemplateAssignment = false;
 
         ClosePanel();
 
