@@ -1,3 +1,4 @@
+@using System.Globalization
 @using HRM.Application.Contracts.Organisation
 @using Microsoft.JSInterop
 @inject HRM.UI.Services.Organisation.IOrganisationAnalyticsApiClient AnalyticsApi
@@ -208,41 +209,105 @@
                 </div>
             </div>
 
-            <!-- Department Headcount Distribution (5 Cols) -->
-            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex flex-col justify-between space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Department Headcount</h3>
-                        <p class="text-xs text-slate-500">Top units across @data.Departments.Count department(s)</p>
+            <!-- Department Headcount Distribution (5 Cols — Donut Chart & Pillars) -->
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between gap-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Department Headcount</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Distribution across @data.Departments.Count primary operational pillar@(data.Departments.Count == 1 ? "" : "s")</p>
                     </div>
-                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">@data.TotalHeadcount Total</span>
+                    <span class="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+                        @data.TotalHeadcount.ToString("N0") Total
+                    </span>
                 </div>
 
-                <div class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                    @foreach (var dept in data.Departments.Take(8))
-                    {
-                        <div>
-                            <div class="flex items-center justify-between text-xs mb-1 gap-2">
-                                <span class="font-medium text-slate-700 dark:text-slate-300 truncate">@dept.DepartmentName</span>
-                                <span class="font-semibold text-slate-900 dark:text-white shrink-0">@dept.Headcount (@dept.SharePercent.ToString("0.0")%)</span>
-                            </div>
-                            <div class="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                                <div class="bg-blue-600 h-2 rounded-full" style="@($"width:{Math.Min(100, dept.SharePercent)}%;")"></div>
-                            </div>
-                        </div>
-                    }
-                    @if (data.Departments.Count == 0)
-                    {
-                        <p class="text-xs text-slate-500 py-4 text-center">No active department headcount found.</p>
-                    }
-                </div>
-
-                @if (data.Departments.Count > 0)
+                @if (data.Departments.Count == 0 || data.TotalHeadcount <= 0)
                 {
+                    <p class="text-xs text-slate-500 py-8 text-center">No active department headcount found.</p>
+                }
+                else
+                {
+                    var slices = BuildDepartmentSlices(data.Departments, data.TotalHeadcount);
+                    var activeSlice = hoveredDeptIndex is >= 0 && hoveredDeptIndex < slices.Count ? slices[hoveredDeptIndex.Value] : null;
                     var largest = data.Departments[0];
-                    <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <span>Largest: <strong class="text-slate-800 dark:text-slate-200">@largest.DepartmentName (@largest.SharePercent.ToString("0.0")%)</strong></span>
-                        <span>Synced @data.GeneratedAtUtc.AddHours(5).ToString("HH:mm") MVT</span>
+                    var topGrowth = GetHighestGrowthDepartment(data.Departments);
+
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-6 py-1">
+                        <!-- Donut SVG -->
+                        <div class="relative w-44 h-44 sm:w-48 sm:h-48 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 200 200" class="w-full h-full overflow-visible" role="img" aria-label="Department headcount donut chart">
+                                @if (slices.Count == 1)
+                                {
+                                    <circle cx="100" cy="100" r="69" fill="none" stroke="@slices[0].Color" stroke-width="30">
+                                        <title>@($"{slices[0].Name}: {slices[0].Count:N0} ({slices[0].Percent:0.0}%)")</title>
+                                    </circle>
+                                }
+                                else
+                                {
+                                    @for (var i = 0; i < slices.Count; i++)
+                                    {
+                                        var idx = i;
+                                        var s = slices[i];
+                                        var isHovered = hoveredDeptIndex == idx;
+                                        var isDimmed = hoveredDeptIndex.HasValue && !isHovered;
+                                        <path d="@s.PathData"
+                                              fill="@s.Color"
+                                              stroke-width="2.4"
+                                              stroke-linejoin="round"
+                                              class="stroke-white dark:stroke-slate-900 cursor-pointer transition-all duration-150"
+                                              style="@($"opacity:{(isDimmed ? "0.45" : "1")}; transform-origin: 100px 100px; transform: scale({(isHovered ? "1.03" : "1")});")"
+                                              @onmouseenter="() => hoveredDeptIndex = idx"
+                                              @onmouseleave="() => hoveredDeptIndex = null">
+                                            <title>@($"{s.Name}: {s.Count:N0} ({s.Percent:0.0}%)")</title>
+                                        </path>
+                                    }
+                                }
+                            </svg>
+
+                            @if (activeSlice is not null)
+                            {
+                                <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[6.25rem]">@activeSlice.Name</span>
+                                    <span class="text-sm font-bold text-slate-900 dark:text-white">@activeSlice.Count.ToString("N0")</span>
+                                    <span class="text-[10px] font-semibold" style="@($"color:{activeSlice.Color};")">@activeSlice.Percent.ToString("0.0")%</span>
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Right Legend -->
+                        <ul class="flex flex-col gap-2 min-w-0 w-full sm:w-auto sm:max-w-[12.5rem]" aria-label="Department legend">
+                            @for (var i = 0; i < slices.Count; i++)
+                            {
+                                var idx = i;
+                                var s = slices[i];
+                                var isHovered = hoveredDeptIndex == idx;
+                                <li class="flex items-center gap-2.5 text-xs cursor-default transition-opacity @(hoveredDeptIndex.HasValue && !isHovered ? "opacity-55" : "opacity-100")"
+                                    title="@($"{s.Name}: {s.Count:N0} staff ({s.Percent:0.0}%)")"
+                                    @onmouseenter="() => hoveredDeptIndex = idx"
+                                    @onmouseleave="() => hoveredDeptIndex = null">
+                                    <span class="h-3 w-3 rounded-[2px] shrink-0" style="@($"background-color:{s.Color};")"></span>
+                                    <span class="truncate @(isHovered ? "font-bold text-slate-900 dark:text-white" : "font-medium text-slate-600 dark:text-slate-300")">@s.Name</span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+
+                    <!-- Footer: Largest & Highest Growth -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <span>
+                            Largest: <strong class="font-bold text-slate-800 dark:text-slate-100">@largest.DepartmentName (@largest.SharePercent.ToString("0.0")%)</strong>
+                        </span>
+                        <span>
+                            Highest Growth:
+                            @if (topGrowth.HasGrowth)
+                            {
+                                <strong class="font-bold" style="color: #5b5ce6;">@topGrowth.Name (+@topGrowth.Percent%)</strong>
+                            }
+                            else
+                            {
+                                <strong class="font-semibold text-slate-700 dark:text-slate-300">— (0%)</strong>
+                            }
+                        </span>
                     </div>
                 }
             </div>
@@ -476,6 +541,110 @@
     private string momentumTab = "hires";
     private bool loading;
     private string? error;
+    private int? hoveredDeptIndex;
+
+    private static readonly string[] DonutPalette =
+    [
+        "#5b5ce6", // Indigo
+        "#8b5cf6", // Purple
+        "#3b82f6", // Blue
+        "#ec4899", // Pink
+        "#10b981", // Emerald
+        "#f59e0b", // Amber
+        "#06b6d4", // Cyan
+        "#64748b"  // Slate (Other)
+    ];
+
+    private sealed record DonutSlice(string Name, int Count, decimal Percent, string Color, string PathData);
+    private sealed record GrowthHighlight(string Name, int Percent, bool HasGrowth);
+
+    private static List<DonutSlice> BuildDepartmentSlices(IReadOnlyList<DepartmentAnalyticsRow> departments, int totalHeadcount)
+    {
+        var active = departments.Where(d => d.Headcount > 0).ToList();
+        if (active.Count == 0) return [];
+
+        var items = new List<(string Name, int Count)>();
+        if (active.Count <= 7)
+        {
+            foreach (var d in active)
+                items.Add((d.DepartmentName, d.Headcount));
+        }
+        else
+        {
+            foreach (var d in active.Take(7))
+                items.Add((d.DepartmentName, d.Headcount));
+
+            var restCount = active.Skip(7).Sum(d => d.Headcount);
+            if (restCount > 0)
+                items.Add(($"Other ({active.Count - 7})", restCount));
+        }
+
+        var sum = Math.Max(1, items.Sum(x => x.Count));
+        var denominator = Math.Max(1, totalHeadcount > 0 ? totalHeadcount : sum);
+
+        var slices = new List<DonutSlice>(items.Count);
+        var currentAngle = -90.0;
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var (name, count) = items[i];
+            var sweep = i == items.Count - 1
+                ? 270.0 - currentAngle
+                : (double)count / sum * 360.0;
+
+            var nextAngle = currentAngle + Math.Max(0.5, sweep);
+            var color = DonutPalette[i % DonutPalette.Length];
+            var pct = Math.Round((decimal)count * 100m / denominator, 1);
+            var path = items.Count == 1 ? "" : DescribeDonutSlice(100, 100, 84, 54, currentAngle, nextAngle);
+
+            slices.Add(new DonutSlice(name, count, pct, color, path));
+            currentAngle = nextAngle;
+        }
+
+        return slices;
+    }
+
+    private static string DescribeDonutSlice(double cx, double cy, double outerR, double innerR, double startDeg, double endDeg)
+    {
+        var startRad = startDeg * Math.PI / 180.0;
+        var endRad = endDeg * Math.PI / 180.0;
+
+        var x1 = cx + outerR * Math.Cos(startRad);
+        var y1 = cy + outerR * Math.Sin(startRad);
+        var x2 = cx + outerR * Math.Cos(endRad);
+        var y2 = cy + outerR * Math.Sin(endRad);
+
+        var x3 = cx + innerR * Math.Cos(endRad);
+        var y3 = cy + innerR * Math.Sin(endRad);
+        var x4 = cx + innerR * Math.Cos(startRad);
+        var y4 = cy + innerR * Math.Sin(startRad);
+
+        var largeArc = (endDeg - startDeg) > 180.0 ? 1 : 0;
+        var inv = CultureInfo.InvariantCulture;
+
+        return string.Create(inv,
+            $"M {x1:F2} {y1:F2} A {outerR:F2} {outerR:F2} 0 {largeArc} 1 {x2:F2} {y2:F2} L {x3:F2} {y3:F2} A {innerR:F2} {innerR:F2} 0 {largeArc} 0 {x4:F2} {y4:F2} Z");
+    }
+
+    private static GrowthHighlight GetHighestGrowthDepartment(IReadOnlyList<DepartmentAnalyticsRow> departments)
+    {
+        var withHires = departments.Where(d => d.HiresLast12Months > 0).ToList();
+        if (withHires.Count == 0)
+            return new GrowthHighlight("", 0, false);
+
+        var best = withHires
+            .Select(d =>
+            {
+                var priorBase = Math.Max(1, d.Headcount - d.HiresLast12Months);
+                var pct = (int)Math.Round((double)d.HiresLast12Months * 100.0 / priorBase, MidpointRounding.AwayFromZero);
+                return (Dept: d, Pct: pct);
+            })
+            .OrderByDescending(x => x.Pct)
+            .ThenByDescending(x => x.Dept.HiresLast12Months)
+            .First();
+
+        return new GrowthHighlight(best.Dept.DepartmentName, best.Pct, true);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -498,6 +667,7 @@
     private async Task LoadAsync()
     {
         if (OrganisationId <= 0) return;
+        hoveredDeptIndex = null;
         loading = true;
         error = null;
         try
