@@ -86,8 +86,6 @@ public class AttendanceDeductionPolicy
     // Deduction formulas
     public string LateDeductionFormula { get; set; } = "PerMinuteBasic"; // (Basic/30/DailyMinutes) * LateMinutes
     public string AbsenceDeductionFormula { get; set; } = "BasicPlusServiceAllowance"; // Article 160(a)
-    public decimal? LateDeductionRatePerMinute { get; set; } // Optional fixed MVR rate; null uses the salary-derived formula
-    public decimal? AbsenceDeductionRatePerMinute { get; set; } // Optional fixed MVR rate; null uses the salary-derived formula
     public bool DeductServiceAllowanceOnAbsence { get; set; } = true;
     public string ServiceAllowanceComponentCode { get; set; } = "SERV_ALLOW";
     public bool DeductFromPensionableSalary { get; set; } = true; // Maldives Pension Office Regulation 2021/R-27

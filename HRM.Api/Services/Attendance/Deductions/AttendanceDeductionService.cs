@@ -213,15 +213,10 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
             // Civil Service Regulation Article 160(a):
             // Daily Basic Salary = Monthly Basic Salary / 30
             // Daily Service Allowance = Monthly Service Allowance / 30
-            if (policy.AbsenceDeductionRatePerMinute is > 0m)
+            basicDeduction = RoundDeduction(monthlyBasicSalary / policy.SalaryDivisor);
+            if (policy.DeductServiceAllowanceOnAbsence && monthlyServiceAllowance > 0)
             {
-                basicDeduction = RoundDeduction(policy.AbsenceDeductionRatePerMinute.Value * deductibleMinutes);
-            }
-            else
-            {
-                basicDeduction = decimal.Round(monthlyBasicSalary / policy.SalaryDivisor, 2, MidpointRounding.AwayFromZero);
-                if (policy.DeductServiceAllowanceOnAbsence && monthlyServiceAllowance > 0)
-                    serviceDeduction = decimal.Round(monthlyServiceAllowance / policy.SalaryDivisor, 2, MidpointRounding.AwayFromZero);
+                serviceDeduction = RoundDeduction(monthlyServiceAllowance / policy.SalaryDivisor);
             }
             estimatedDeduction = basicDeduction + serviceDeduction;
         }
@@ -332,9 +327,7 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
                     // Per-Minute Salary = Daily Salary / Official Working Minutes
                     // Late Deduction = Per-Minute Salary * Deductible Minutes
                     decimal dailySalary = monthlyBasicSalary / policy.SalaryDivisor;
-                    decimal perMinuteSalary = policy.LateDeductionRatePerMinute is > 0m
-                        ? policy.LateDeductionRatePerMinute.Value
-                        : officialWorkingMinutes > 0 ? (dailySalary / officialWorkingMinutes) : 0m;
+                    decimal perMinuteSalary = officialWorkingMinutes > 0 ? (dailySalary / officialWorkingMinutes) : 0m;
                     basicDeduction = decimal.Round(perMinuteSalary * deductibleMinutes, 2, MidpointRounding.AwayFromZero);
                     estimatedDeduction = basicDeduction;
                 }
@@ -342,9 +335,7 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
                 if (deductibleMinutes > 0 && basicDeduction <= 0)
                 {
                     decimal dailySalary = monthlyBasicSalary / policy.SalaryDivisor;
-                    decimal perMinuteSalary = policy.LateDeductionRatePerMinute is > 0m
-                        ? policy.LateDeductionRatePerMinute.Value
-                        : officialWorkingMinutes > 0 ? dailySalary / officialWorkingMinutes : 0m;
+                    decimal perMinuteSalary = officialWorkingMinutes > 0 ? dailySalary / officialWorkingMinutes : 0m;
                     basicDeduction = decimal.Round(perMinuteSalary * deductibleMinutes, 2, MidpointRounding.AwayFromZero);
                     estimatedDeduction = basicDeduction;
                 }
@@ -361,9 +352,7 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
                 if (earlyMinutes > 0 && approvedTimeChange?.Kind != "EarlyCheckOut")
                 {
                     decimal dailySalary = monthlyBasicSalary / policy.SalaryDivisor;
-                    decimal perMinuteSalary = policy.AbsenceDeductionRatePerMinute is > 0m
-                        ? policy.AbsenceDeductionRatePerMinute.Value
-                        : officialWorkingMinutes > 0 ? dailySalary / officialWorkingMinutes : 0m;
+                    decimal perMinuteSalary = officialWorkingMinutes > 0 ? dailySalary / officialWorkingMinutes : 0m;
                     decimal earlyDeduction = decimal.Round(perMinuteSalary * earlyMinutes, 2, MidpointRounding.AwayFromZero);
                     if (deductibleMinutes > 0 || estimatedDeduction > 0)
                     {
@@ -772,8 +761,6 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
             BufferExceededRule: p.BufferExceededRule,
             LateDeductionFormula: p.LateDeductionFormula,
             AbsenceDeductionFormula: p.AbsenceDeductionFormula,
-            LateDeductionRatePerMinute: p.LateDeductionRatePerMinute,
-            AbsenceDeductionRatePerMinute: p.AbsenceDeductionRatePerMinute,
             DeductServiceAllowanceOnAbsence: p.DeductServiceAllowanceOnAbsence,
             ServiceAllowanceComponentCode: p.ServiceAllowanceComponentCode,
             DeductFromPensionableSalary: p.DeductFromPensionableSalary,
@@ -791,16 +778,12 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
         if (policy.SalaryDivisor <= 0 || policy.DefaultDailyWorkingMinutes <= 0 || policy.ArrivalBufferMinutes < 0 ||
             policy.ArrivalBufferMinutes > policy.DefaultDailyWorkingMinutes || policy.EffectiveTo < policy.EffectiveFrom)
             return ServiceResult.Fail("Attendance policy has invalid dates, divisor, working minutes or arrival buffer.");
-        if (policy.LateDeductionRatePerMinute < 0 || policy.AbsenceDeductionRatePerMinute < 0)
-            return ServiceResult.Fail("Per-minute deduction rates cannot be negative.");
         if (policy.RoundingMethod != "AwayFromZero" || policy.BufferMakeUpWindow is not ("SameDay" or "SameWeek") ||
             policy.OfficialMinutesSource is not ("ScheduledWorkPlan" or "Fixed360" or "Fixed420") ||
             policy.BufferExceededRule is not (BufferExceededRules.RequireReview or BufferExceededRules.DeductAllMinutes or BufferExceededRules.DeductExcessOnly))
             return ServiceResult.Fail("Unsupported attendance policy mode. Use AwayFromZero rounding and SameDay or SameWeek make-up.");
         if (string.IsNullOrWhiteSpace(policy.LegalReference) || string.IsNullOrWhiteSpace(policy.PolicyCode))
             return ServiceResult.Fail("A policy code and legal/contractual reference are required.");
-        policy.LateDeductionRatePerMinute = NormalizeRate(policy.LateDeductionRatePerMinute);
-        policy.AbsenceDeductionRatePerMinute = NormalizeRate(policy.AbsenceDeductionRatePerMinute);
         var actorUserId = actor.UserId;
         await using var db = await _factory.CreateDbContextAsync();
 
@@ -834,8 +817,6 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
             existing.BufferExceededRule = policy.BufferExceededRule;
             existing.LateDeductionFormula = policy.LateDeductionFormula;
             existing.AbsenceDeductionFormula = policy.AbsenceDeductionFormula;
-            existing.LateDeductionRatePerMinute = NormalizeRate(policy.LateDeductionRatePerMinute);
-            existing.AbsenceDeductionRatePerMinute = NormalizeRate(policy.AbsenceDeductionRatePerMinute);
             existing.DeductServiceAllowanceOnAbsence = policy.DeductServiceAllowanceOnAbsence;
             existing.ServiceAllowanceComponentCode = policy.ServiceAllowanceComponentCode;
             existing.DeductFromPensionableSalary = policy.DeductFromPensionableSalary;
@@ -903,16 +884,12 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
         else throw new ArgumentException("Select LateArrival or FullDayAbsence for this preview.", nameof(kind));
 
         decimal lateDeduction = kind == AttendanceDeductionTypes.LateArrival
-            ? policy.LateDeductionRatePerMinute is > 0m
-                ? RoundDeduction(policy.LateDeductionRatePerMinute.Value * deductibleMinutes)
-                : CalculateLateness(monthlyBasic, workingMinutes, deductibleMinutes, policy.SalaryDivisor).deductionAmount
+            ? CalculateLateness(monthlyBasic, workingMinutes, deductibleMinutes, policy.SalaryDivisor).deductionAmount
             : 0;
         decimal absenceDeduction = kind == AttendanceDeductionTypes.FullDayAbsence
-            ? policy.AbsenceDeductionRatePerMinute is > 0m
-                ? RoundDeduction(policy.AbsenceDeductionRatePerMinute.Value * deductibleMinutes)
-                : dailySalary
+            ? dailySalary
             : 0m;
-        if (kind == AttendanceDeductionTypes.FullDayAbsence && policy.AbsenceDeductionRatePerMinute is not > 0m && policy.DeductServiceAllowanceOnAbsence)
+        if (kind == AttendanceDeductionTypes.FullDayAbsence && policy.DeductServiceAllowanceOnAbsence)
         {
             var date = workDate.ToDateTime(TimeOnly.MinValue);
             var serviceAllowance = await (from a in db.StaffAllowances.AsNoTracking()
@@ -949,10 +926,9 @@ public sealed class AttendanceDeductionService : IAttendanceDeductionService
         return (decimal.Round(dailySalary, 2, MidpointRounding.AwayFromZero), decimal.Round(perMinuteSalary, 6, MidpointRounding.AwayFromZero), deduction);
     }
 
-    private static decimal? NormalizeRate(decimal? rate) => rate is > 0m ? rate : null;
-
     private static decimal RoundDeduction(decimal amount) =>
         decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+
 
     public static (decimal dailyBasic, decimal dailyService, decimal totalDeduction) CalculateFullDayAbsence(
         decimal monthlyBasicSalary, decimal monthlyServiceAllowance, int salaryDivisor = 30)

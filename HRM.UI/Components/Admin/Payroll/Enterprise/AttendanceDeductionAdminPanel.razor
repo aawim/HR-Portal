@@ -130,25 +130,35 @@
 
             <div class="mt-3 border-t border-blue-200 pt-3">
                 <div class="mb-2">
-                    <div class="font-semibold text-slate-800">Per-minute salary deductions</div>
-                    <div class="text-[11px] text-slate-500">Set a fixed MVR amount per minute. Leave blank to calculate from salary and the policy divisor.</div>
+                    <div class="font-semibold text-slate-800">Pro-rata per-minute deduction formula</div>
+                    <div class="text-[11px] text-slate-500">Per-minute rate = (monthly salary ÷ salary divisor) ÷ official daily working minutes.</div>
                 </div>
                 <div class="flex flex-wrap items-end gap-3">
                     <label class="block min-w-48">
-                        <span class="mb-1 block font-medium text-slate-700">Late fine (MVR / minute)</span>
-                        <input type="number" min="0" step="0.01" placeholder="Salary based"
+                        <span class="mb-1 block font-medium text-slate-700">Salary divisor (days)</span>
+                        <input type="number" min="1" step="1"
                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
-                               @bind="currentPolicy.LateDeductionRatePerMinute" />
+                               @bind="currentPolicy.SalaryDivisor" />
                     </label>
                     <label class="block min-w-48">
-                        <span class="mb-1 block font-medium text-slate-700">Absence (MVR / minute)</span>
-                        <input type="number" min="0" step="0.01" placeholder="Salary based"
-                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
-                               @bind="currentPolicy.AbsenceDeductionRatePerMinute" />
+                        <span class="mb-1 block font-medium text-slate-700">Working-minute source</span>
+                        <select class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
+                                @bind="currentPolicy.OfficialMinutesSource">
+                            <option value="ScheduledWorkPlan">Staff work schedule</option>
+                            <option value="Fixed360">Fixed 6 hours (360 min)</option>
+                            <option value="Fixed420">Fixed 7 hours (420 min)</option>
+                        </select>
+                    </label>
+                    <label class="block min-w-48">
+                        <span class="mb-1 block font-medium text-slate-700">Fallback working minutes</span>
+                        <input type="number" min="1" step="1"
+                               disabled="@(currentPolicy.OfficialMinutesSource != "ScheduledWorkPlan")"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
+                               @bind="currentPolicy.DefaultDailyWorkingMinutes" />
                     </label>
                     <button type="button" class="app-button app-button-primary app-button-sm"
                             disabled="@isSavingRates" @onclick="SaveDeductionRatesAsync">
-                        @(isSavingRates ? "Saving…" : "Save deduction rates")
+                        @(isSavingRates ? "Saving…" : "Save formula settings")
                     </button>
                 </div>
             </div>
@@ -411,9 +421,9 @@
     private async Task SaveDeductionRatesAsync()
     {
         if (currentPolicy == null || isSavingRates) return;
-        if (currentPolicy.LateDeductionRatePerMinute < 0 || currentPolicy.AbsenceDeductionRatePerMinute < 0)
+        if (currentPolicy.SalaryDivisor <= 0 || currentPolicy.DefaultDailyWorkingMinutes <= 0)
         {
-            Toasts.Error("Per-minute deduction rates cannot be negative.");
+            Toasts.Error("Salary divisor and working minutes must be greater than zero.");
             return;
         }
 
@@ -423,14 +433,14 @@
             var result = await Client.SavePolicyAsync(currentPolicy);
             if (result.Success)
             {
-                Toasts.Success("Per-minute deduction rates saved.");
+                Toasts.Success("Pro-rata deduction formula settings saved.");
                 await LoadPolicyAsync();
             }
-            else Toasts.Error(result.Message ?? "Saving deduction rates failed.");
+            else Toasts.Error(result.Message ?? "Saving deduction formula settings failed.");
         }
         catch (Exception ex)
         {
-            Toasts.Error($"Saving deduction rates failed: {ex.Message}");
+            Toasts.Error($"Saving deduction formula settings failed: {ex.Message}");
         }
         finally
         {

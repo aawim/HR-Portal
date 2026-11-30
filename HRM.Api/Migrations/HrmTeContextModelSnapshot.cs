@@ -5398,9 +5398,6 @@ namespace HRM.Migrations
                     b.Property<bool>("IsVerified")
                         .HasColumnType("bit");
 
-                    b.Property<decimal?>("LateDeductionRatePerMinute")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("LateDeductionFormula")
                         .IsRequired()
@@ -5417,9 +5414,6 @@ namespace HRM.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<decimal?>("AbsenceDeductionRatePerMinute")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
 
                     b.Property<int>("OrganisationId")
                         .HasColumnType("int")
