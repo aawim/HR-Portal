@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Net;
+using System.Text.Json;
 using HRM.TalentManagement.Application.Abstractions;
 using HRM.TalentManagement.Application.Contracts;
 
@@ -8,8 +10,25 @@ public sealed class TalentApiClient(HttpClient http) : ITalentFrameworkService, 
 {
     private static async Task<T> Read<T>(HttpResponseMessage response, CancellationToken ct)
     {
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await response.Content.ReadAsStringAsync(ct));
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct) ?? throw new InvalidOperationException("Talent Management returned an empty response.");
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                throw new InvalidOperationException("You do not have permission to perform this Talent Management action. Contact your administrator to request access.");
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                throw new InvalidOperationException("Your session has expired. Sign in again to continue.");
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = $"Talent Management could not complete the request (HTTP {(int)response.StatusCode}). Please try again.";
+                try
+                {
+                    var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(cancellationToken: ct);
+                    if (!string.IsNullOrWhiteSpace(problem?.Title)) message = problem.Title;
+                }
+                catch (JsonException) { }
+                throw new InvalidOperationException(message);
+            }
+            return await response.Content.ReadFromJsonAsync<T>(cancellationToken: ct) ?? throw new InvalidOperationException("Talent Management returned an empty response.");
+        }
     }
     public async Task<IReadOnlyList<TalentFrameworkSummaryDto>> ListAsync(CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<TalentFrameworkSummaryDto>>("api/v1/talent/frameworks", ct) ?? [];
