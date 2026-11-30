@@ -27,7 +27,10 @@
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="LoadAsync" disabled="@busy"><AppIcon Name="arrow-clockwise" />Refresh</button>
-            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="OpenFrameworkAsync" disabled="@(busy || frameworks.Count == 0)">Frameworks</button>
+            @if (canManageFrameworks)
+            {
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="OpenFrameworkAsync" disabled="@(busy || frameworks.Count == 0)">Frameworks</button>
+            }
             @if (canManageCycles)
             {
                 <button type="button" class="app-button app-button-primary app-button-sm" @onclick="OpenCycle" disabled="@busy"><AppIcon Name="plus-lg" />New cycle</button>
@@ -244,7 +247,7 @@
 }
 
 @code {
-    private bool busy = true, editingCycle, editingFramework, canManageCycles;
+    private bool busy = true, editingCycle, editingFramework, canManageCycles, canManageFrameworks;
     private string? cycleError;
     private string? message;
     private int? selectedCycle;
@@ -266,11 +269,13 @@
     {
         busy = true;
         canManageCycles = false;
+        canManageFrameworks = false;
         try
         {
             canManageCycles = await UserAccess.HasPermissionAsync(TalentPermissions.ManageCycles);
+            canManageFrameworks = await UserAccess.HasPermissionAsync(TalentPermissions.ManageFrameworks);
             frameworks = (await Frameworks.ListAsync()).ToList();
-            if (frameworks.Count == 0) { await Frameworks.EnsureDefaultFrameworkAsync(); frameworks = (await Frameworks.ListAsync()).ToList(); }
+            if (frameworks.Count == 0 && canManageFrameworks) { await Frameworks.EnsureDefaultFrameworkAsync(); frameworks = (await Frameworks.ListAsync()).ToList(); }
             cycles = (await Cycles.ListAsync()).ToList();
             matrix = await Matrix.GetMatrixAsync(new() { CycleId = selectedCycle });
             dashboard = await Analytics.GetDashboardAsync(selectedCycle);

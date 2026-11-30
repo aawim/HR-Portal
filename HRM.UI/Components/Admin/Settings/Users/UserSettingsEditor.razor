@@ -48,7 +48,7 @@
     @if (data != null && (data.IsSuperAdmin || data.Departments.Count > 0 || data.Teams.Count > 0))
     {
         <!-- Organisation & Staff Filter Bar (Select Organisation First, then Department / Team) -->
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-2xs grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 items-end">
             @if (data.IsSuperAdmin)
             {
                 <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
@@ -66,6 +66,17 @@
             }
             @if (Tab != UserSettingsTab.Organisation)
             {
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                    Staff status
+                    <select class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            @bind="selectedEmploymentStatus"
+                            disabled="@(busy || loading)">
+                        <option value="All">All people</option>
+                        <option value="Active">Active staff</option>
+                        <option value="Former">Former staff</option>
+                        <option value="Individual">Individual only</option>
+                    </select>
+                </label>
                 <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
                     Department
                     <select class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -91,7 +102,7 @@
                     </select>
                 </label>
                 <div class="flex items-center gap-1.5 p-1">
-                    @if (selectedDepartmentId.HasValue || selectedTeamId.HasValue || !string.IsNullOrWhiteSpace(search))
+                    @if (selectedDepartmentId.HasValue || selectedTeamId.HasValue || selectedEmploymentStatus != "All" || !string.IsNullOrWhiteSpace(search))
                     {
                         <button type="button"
                                 class="app-button app-button-neutral app-button-sm"
@@ -145,6 +156,24 @@
                         </div>
 
                         <div class="p-2 flex flex-col gap-2">
+                            @if (Tab == UserSettingsTab.Staff && staff.IndividualId > 0)
+                            {
+                                var selectedStaff = data.People.FirstOrDefault(x => x.IndividualId == staff.IndividualId);
+                                <div class="rounded-xl border p-3 @(IsSuperAdminContext ? "" : "border-teal-200 bg-teal-50/40 dark:border-teal-800 dark:bg-teal-950/30")"
+                                     style="@(IsSuperAdminContext ? "background-color: #eef8fc; border-color: #ADD8E6;" : null)">
+                                    <div class="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <p class="text-sm font-bold text-slate-900 dark:text-slate-100">@staff.Name</p>
+                                            <p class="text-[11px] text-slate-500">Individual #@staff.IndividualId · @(selectedStaff?.DepartmentName ?? "No department") · @(selectedStaff?.TeamName ?? "No team")</p>
+                                        </div>
+                                        <span class="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">@(selectedStaff?.EmploymentStatus ?? staff.EmploymentStatus)</span>
+                                    </div>
+                                    <div class="mt-2 grid gap-2 text-[11px] sm:grid-cols-2">
+                                        <p><span class="text-slate-500">Staff number:</span> <strong>@(staff.EmployeeNumber ?? "Not assigned")</strong></p>
+                                        <p><span class="text-slate-500">Enrollment number:</span> <strong>@(string.IsNullOrWhiteSpace(enrollment.Number) ? "Not assigned" : enrollment.Number)</strong></p>
+                                    </div>
+                                </div>
+                            }
                             @if (Tab is UserSettingsTab.Accounts or UserSettingsTab.Permissions)
                             {
                                 @if (user == null)
@@ -450,11 +479,15 @@
                             }
                             else if (Tab == UserSettingsTab.Staff)
                             {
-                                <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+                                <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
                                     <label class="@LabelClass">Individual<select class="@InputClass" disabled="@existingStaff" @bind="staff.IndividualId"><option value="0">Select individual</option>@foreach (var person in data.People) { <option value="@person.IndividualId">@person.Name (#@person.IndividualId)</option> }</select></label>
-                                    <label class="@LabelClass">Employee number<input class="@InputClass" maxlength="50" @bind="staff.EmployeeNumber" /></label>
+                                    <label class="@LabelClass">Staff number<input class="@InputClass" maxlength="50" @bind="staff.EmployeeNumber" /></label>
+                                    @if (CombineStaffNumbers)
+                                    {
+                                        <label class="@LabelClass">Enrollment number<input class="@InputClass" maxlength="10" @bind="enrollment.Number" /></label>
+                                    }
                                 </div>
-                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Add a staff record for an individual already associated with this organisation. Employment and job details are managed in the staff workspace.</p>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Manage the organisation staff number@(CombineStaffNumbers ? " and enrollment number together" : ""). Employment and job details remain in the staff workspace.</p>
                             }
                             else if (Tab == UserSettingsTab.Enrollment)
                             {
@@ -659,6 +692,10 @@
                                     @onclick="() => Select(row.Id)">
                                 <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">@row.Name</span>
                                 <span class="mt-0.5 block break-all text-[11px] text-slate-500 dark:text-slate-400">@row.Detail</span>
+                                @if (Tab != UserSettingsTab.Organisation)
+                                {
+                                    <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold @(row.EmploymentStatus == "Active" ? "bg-emerald-100 text-emerald-800" : row.EmploymentStatus == "Former" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700")">@row.EmploymentStatus</span>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(row.DepartmentName) || !string.IsNullOrWhiteSpace(row.TeamName))
                                 {
                                     <div class="mt-1 flex flex-wrap gap-1">
@@ -687,6 +724,7 @@
 
 @code {
     [Parameter] public UserSettingsTab Tab { get; set; }
+    [Parameter] public bool CombineStaffNumbers { get; set; }
     private int? RequestedUserId => HRM.Helpers.QueryStringReader.GetInt(Navigation.Uri, "userId");
     private UserSettingsData? data;
     private ManagedUserDto? user;
@@ -697,6 +735,7 @@
     private int? selectedOrganisationId;
     private int? selectedDepartmentId;
     private int? selectedTeamId;
+    private string selectedEmploymentStatus = "All";
     private string? error;
     private bool busy, loading, existingStaff, showDirectPermissions;
     private string? expandedModuleKey;
@@ -764,17 +803,26 @@
     private string Icon => Tab switch { UserSettingsTab.Accounts => "manage_accounts", UserSettingsTab.Permissions => "admin_panel_settings", UserSettingsTab.Staff => "groups", UserSettingsTab.Enrollment => "badge", _ => "corporate_fare" };
     private string ListTitle => Tab switch { UserSettingsTab.Staff => "Staff", UserSettingsTab.Enrollment => "Enrollments", UserSettingsTab.Organisation => "Organisation", _ => "Accounts" };
     private int SelectedId => Tab switch { UserSettingsTab.Staff => staff.IndividualId, UserSettingsTab.Enrollment => enrollment.Id, UserSettingsTab.Organisation => data?.UserOrganisationId ?? 0, _ => user?.Id ?? 0 };
-    private record Row(int Id, string Name, string Detail, int? DepartmentId = null, string? DepartmentName = null, int? TeamId = null, string? TeamName = null);
+    private record Row(int Id, int IndividualId, string Name, string Detail, string EmploymentStatus, int? DepartmentId = null, string? DepartmentName = null, int? TeamId = null, string? TeamName = null);
     private IEnumerable<Row> Rows => data == null ? Enumerable.Empty<Row>() : Tab switch
     {
-        UserSettingsTab.Staff => data.Staff.Select(x => new Row(x.IndividualId, x.Name, x.EmployeeNumber ?? "No employee number", x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName)),
-        UserSettingsTab.Enrollment => data.Enrollments.Select(x => new Row(x.Id, x.Name, x.Number, x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName)),
-        UserSettingsTab.Organisation => new[] { new Row(data.UserOrganisationId, data.OrganisationName, $"{organisationPermissions.Count} allowed permissions") },
-        _ => data.Users.Select(x => new Row(x.Id, x.Name, $"{x.Username} · {(x.Active && x.StateId == 1 && x.Approved ? "Active" : "Inactive / pending")}", x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName))
+        UserSettingsTab.Staff => data.People.Select(x =>
+        {
+            var staffRecord = data.Staff.FirstOrDefault(s => s.IndividualId == x.IndividualId);
+            var enrollmentRecord = data.Enrollments.FirstOrDefault(e => e.IndividualId == x.IndividualId);
+            var detail = CombineStaffNumbers
+                ? $"Staff: {staffRecord?.EmployeeNumber ?? "Not assigned"} · Enrollment: {enrollmentRecord?.Number ?? "Not assigned"}"
+                : staffRecord?.EmployeeNumber ?? "No staff number";
+            return new Row(x.IndividualId, x.IndividualId, x.Name, detail, x.EmploymentStatus, x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName);
+        }),
+        UserSettingsTab.Enrollment => data.Enrollments.Select(x => new Row(x.Id, x.IndividualId, x.Name, x.Number, x.EmploymentStatus, x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName)),
+        UserSettingsTab.Organisation => new[] { new Row(data.UserOrganisationId, 0, data.OrganisationName, $"{organisationPermissions.Count} allowed permissions", "All") },
+        _ => data.Users.Select(x => new Row(x.Id, x.IndividualId, x.Name, $"{x.Username} · {(x.Active && x.StateId == 1 && x.Approved ? "Active account" : "Inactive / pending account")}", x.EmploymentStatus, x.DepartmentId, x.DepartmentName, x.TeamId, x.TeamName))
     };
     private IEnumerable<Row> FilteredRows => Rows.Where(x =>
         (!selectedDepartmentId.HasValue || x.DepartmentId == selectedDepartmentId.Value) &&
         (!selectedTeamId.HasValue || x.TeamId == selectedTeamId.Value) &&
+        (selectedEmploymentStatus == "All" || x.EmploymentStatus == selectedEmploymentStatus) &&
         (string.IsNullOrWhiteSpace(search) ||
          x.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
          x.Detail.Contains(search, StringComparison.OrdinalIgnoreCase) ||
@@ -793,11 +841,12 @@
         selectedOrganisationId = orgId;
         selectedDepartmentId = null;
         selectedTeamId = null;
+        selectedEmploymentStatus = "All";
         search = "";
         NewItem();
         await ReloadAsync();
     }
-    private void ClearFilters() { selectedDepartmentId = null; selectedTeamId = null; search = ""; }
+    private void ClearFilters() { selectedDepartmentId = null; selectedTeamId = null; selectedEmploymentStatus = "All"; search = ""; }
     private async Task ReloadAsync()
     {
         loading = true;
@@ -822,7 +871,16 @@
             var x = data.Users.FirstOrDefault(x => x.Id == id); if (x == null) { user = null; return; }
             user = new() { Id = x.Id, IndividualId = x.IndividualId, OrganisationId = data.OrganisationId, Username = x.Username, Name = x.Name, Email = x.Email, Mobile = x.Mobile, Active = x.Active, Approved = x.Approved, StateId = x.StateId, SsoStatus = x.SsoStatus, DirectPermissionIds = x.DirectPermissionIds.ToList(), RoleIds = x.RoleIds.ToList() };
         }
-        if (Tab == UserSettingsTab.Staff && data.Staff.FirstOrDefault(x => x.IndividualId == id) is { } s) { staff = new() { IndividualId = s.IndividualId, OrganisationId = data.OrganisationId, Name = s.Name, EmployeeNumber = s.EmployeeNumber }; existingStaff = true; }
+        if (Tab == UserSettingsTab.Staff && data.People.FirstOrDefault(x => x.IndividualId == id) is { } person)
+        {
+            var existingStaffRecord = data.Staff.FirstOrDefault(x => x.IndividualId == id);
+            staff = new() { IndividualId = person.IndividualId, OrganisationId = data.OrganisationId, Name = person.Name, EmployeeNumber = existingStaffRecord?.EmployeeNumber, EmploymentStatus = person.EmploymentStatus };
+            var existingEnrollment = data.Enrollments.FirstOrDefault(x => x.IndividualId == person.IndividualId);
+            enrollment = existingEnrollment is null
+                ? new() { IndividualId = person.IndividualId, OrganisationId = data.OrganisationId, Name = person.Name, EmploymentStatus = person.EmploymentStatus }
+                : new() { Id = existingEnrollment.Id, IndividualId = existingEnrollment.IndividualId, OrganisationId = data.OrganisationId, Name = existingEnrollment.Name, Number = existingEnrollment.Number, EmploymentStatus = existingEnrollment.EmploymentStatus };
+            existingStaff = existingStaffRecord is not null;
+        }
         if (Tab == UserSettingsTab.Enrollment && data.Enrollments.FirstOrDefault(x => x.Id == id) is { } e) enrollment = new() { Id = e.Id, IndividualId = e.IndividualId, OrganisationId = data.OrganisationId, Name = e.Name, Number = e.Number };
     }
     private static void Toggle(List<int> ids, int id, bool selected) { if (selected && !ids.Contains(id)) ids.Add(id); else if (!selected) ids.Remove(id); }
@@ -841,7 +899,7 @@
             {
                 UserSettingsTab.Accounts when user != null => await Settings.SaveAccountAsync(user),
                 UserSettingsTab.Permissions when user != null => await Settings.SaveUserAccessAsync(user),
-                UserSettingsTab.Staff => await Settings.SaveStaffAsync(staff),
+                UserSettingsTab.Staff => await SaveStaffNumbersAsync(),
                 UserSettingsTab.Enrollment => await Settings.SaveEnrollmentAsync(enrollment),
                 UserSettingsTab.Organisation => await Settings.SaveOrganisationAccessAsync(organisationPermissions),
                 _ => ServiceResult.Fail("Select an account first.")
@@ -851,6 +909,15 @@
         }
         catch (Exception ex) { Fail(ex); }
         finally { busy = false; }
+    }
+    private async Task<ServiceResult> SaveStaffNumbersAsync()
+    {
+        var staffResult = await Settings.SaveStaffAsync(staff);
+        if (!staffResult.Success || !CombineStaffNumbers || string.IsNullOrWhiteSpace(enrollment.Number)) return staffResult;
+        enrollment.IndividualId = staff.IndividualId;
+        enrollment.OrganisationId = staff.OrganisationId;
+        var enrollmentResult = await Settings.SaveEnrollmentAsync(enrollment);
+        return enrollmentResult.Success ? ServiceResult.Ok("Staff and enrollment numbers saved.") : enrollmentResult;
     }
     private void Fail(Exception ex) { Logger.LogError(ex, "User settings operation failed for {Tab}.", Tab); error = ex is UnauthorizedAccessException or InvalidOperationException ? ex.Message : "User settings could not be loaded or saved. Please try again."; Toast.Error(error); }
 }

@@ -38,8 +38,7 @@ public sealed class TalentApiClient(HttpClient http) : ITalentFrameworkService, 
         => await Read<TalentActionResult>(await http.PostAsJsonAsync("api/v1/talent/frameworks", request, ct), ct);
     public async Task EnsureDefaultFrameworkAsync(CancellationToken ct = default)
     {
-        using var response = await http.PostAsync("api/v1/talent/frameworks/default", null, ct);
-        response.EnsureSuccessStatusCode();
+        await Read<TalentActionResult>(await http.PostAsync("api/v1/talent/frameworks/default", null, ct), ct);
     }
 
     async Task<IReadOnlyList<TalentCycleDto>> ITalentCycleService.ListAsync(CancellationToken ct)

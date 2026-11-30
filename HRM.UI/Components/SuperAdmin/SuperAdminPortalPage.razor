@@ -183,7 +183,7 @@
                                     </button>
                                 }
                             </div>
-                            <UserSettingsEditor @key="selectedUserTab" Tab="selectedUserTab" />
+                            <UserSettingsEditor @key="selectedUserTab" Tab="selectedUserTab" CombineStaffNumbers="true" />
                         </div>
                     }
                     else if (activeTab == "roles")
@@ -290,8 +290,7 @@
     [
         (UserSettingsTab.Staff, "Staff"),
         (UserSettingsTab.Accounts, "Accounts"),
-        (UserSettingsTab.Permissions, "Account Permissions"),
-        (UserSettingsTab.Enrollment, "Enrollment Numbers")
+        (UserSettingsTab.Permissions, "Account Permissions")
     ];
 
     private static readonly (string Key, string Label)[] RoleSubTabs =

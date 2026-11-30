@@ -85,13 +85,24 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
         result.Teams = teamRows.Select(t => new PermissionSettingOption(t.TeamId, t.Name)).ToList();
         var teamNameById = teamRows.ToDictionary(t => t.TeamId, t => t.Name);
 
-        var activeJobsByInd = await db.Jobs.AsNoTracking()
-            .Where(j => j.OrganisationID == org && j.TerminatedDate == null && j.JobStateId == 4)
-            .OrderByDescending(j => j.JoinedDate).ThenByDescending(j => j.JobId)
+        var today = DateTime.Today;
+        var organisationJobs = await db.Jobs.AsNoTracking()
+            .Where(j => j.OrganisationID == org)
+            .Select(j => new { j.IndividualID, j.JobStateId, j.JoinedDate, j.TerminatedDate })
+            .ToListAsync();
+        var employmentStatusByInd = organisationJobs.GroupBy(j => j.IndividualID).ToDictionary(
+            group => group.Key,
+            group => group.Any(j => j.JobStateId == 4 && j.JoinedDate <= today && (!j.TerminatedDate.HasValue || j.TerminatedDate.Value.Date >= today))
+                ? "Active"
+                : "Former");
+        var scopedJobsByInd = await db.Jobs.AsNoTracking()
+            .Where(j => j.OrganisationID == org)
+            .OrderByDescending(j => j.JobStateId == 4 && j.JoinedDate <= today && (!j.TerminatedDate.HasValue || j.TerminatedDate.Value >= today))
+            .ThenByDescending(j => j.JoinedDate).ThenByDescending(j => j.JobId)
             .Select(j => new { j.IndividualID, DeptId = (int?)j.OrganisationStructureId })
             .ToListAsync();
         var deptByInd = new Dictionary<int, int>();
-        foreach (var j in activeJobsByInd)
+        foreach (var j in scopedJobsByInd)
             if (j.DeptId.HasValue && j.DeptId.Value > 0 && !deptByInd.ContainsKey(j.IndividualID))
                 deptByInd[j.IndividualID] = j.DeptId.Value;
 
@@ -107,10 +118,9 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
 
         if (tab is UserSettingsTab.Accounts or UserSettingsTab.Permissions)
         {
-            var today = DateTime.Today;
             result.Users = await db.Users.AsNoTracking().AsSplitQuery()
                 .Where(x =>
-                    db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID == org && j.JobStateId == 4 && j.TerminatedDate == null && j.JoinedDate <= today) ||
+                    db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID == org) ||
                     (x.UserOrganisationId == organisation.UserOrganisationID &&
                      !db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID != org && j.JobStateId == 4 && j.TerminatedDate == null && j.JoinedDate <= today)))
                 .OrderBy(x => x.FullName).Select(x => new ManagedUserDto
@@ -123,6 +133,7 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
                 }).ToListAsync();
             foreach (var u in result.Users)
             {
+                u.EmploymentStatus = employmentStatusByInd.GetValueOrDefault(u.IndividualId, "Individual");
                 if (deptByInd.TryGetValue(u.IndividualId, out var dId)) { u.DepartmentId = dId; u.DepartmentName = deptNameById.GetValueOrDefault(dId); }
                 if (teamByInd.TryGetValue(u.IndividualId, out var tId)) { u.TeamId = tId; u.TeamName = teamNameById.GetValueOrDefault(tId); }
             }
@@ -144,11 +155,18 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
                 db.Users.Any(u => u.BusinessEntityID == x.BusinessEntityId && u.UserOrganisationId == organisation.UserOrganisationID))
                 .OrderBy(x => x.FirstNameEnglish).Select(x => new ManagedStaffDto
                 { IndividualId = x.BusinessEntityId, OrganisationId = org, Name = x.FirstNameEnglish + " " + (x.MiddleNameEnglish ?? "") + " " + (x.LastNameEnglish ?? "") }).ToListAsync();
+            foreach (var person in result.People)
+            {
+                person.EmploymentStatus = employmentStatusByInd.GetValueOrDefault(person.IndividualId, "Individual");
+                if (deptByInd.TryGetValue(person.IndividualId, out var dId)) { person.DepartmentId = dId; person.DepartmentName = deptNameById.GetValueOrDefault(dId); }
+                if (teamByInd.TryGetValue(person.IndividualId, out var tId)) { person.TeamId = tId; person.TeamName = teamNameById.GetValueOrDefault(tId); }
+            }
             var ids = result.People.Select(x => x.IndividualId).ToArray();
             result.Staff = await db.Staffs.AsNoTracking().Where(x => ids.Contains(x.IndividualId)).OrderBy(x => x.Individual.FirstNameEnglish)
                 .Select(x => new ManagedStaffDto { IndividualId = x.IndividualId, OrganisationId = org, Name = x.Individual.FirstNameEnglish + " " + (x.Individual.LastNameEnglish ?? ""), EmployeeNumber = x.EmployeeNumber }).ToListAsync();
             foreach (var s in result.Staff)
             {
+                s.EmploymentStatus = employmentStatusByInd.GetValueOrDefault(s.IndividualId, "Individual");
                 if (deptByInd.TryGetValue(s.IndividualId, out var dId)) { s.DepartmentId = dId; s.DepartmentName = deptNameById.GetValueOrDefault(dId); }
                 if (teamByInd.TryGetValue(s.IndividualId, out var tId)) { s.TeamId = tId; s.TeamName = teamNameById.GetValueOrDefault(tId); }
             }
@@ -157,6 +175,7 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
                 { Id = x.StaffEnrollmentNumberId, IndividualId = x.IndividualId, OrganisationId = org, Name = x.Individual.Individual.FirstNameEnglish + " " + (x.Individual.Individual.LastNameEnglish ?? ""), Number = x.EnrollmentNumber.Trim() }).ToListAsync();
             foreach (var e in result.Enrollments)
             {
+                e.EmploymentStatus = employmentStatusByInd.GetValueOrDefault(e.IndividualId, "Individual");
                 if (deptByInd.TryGetValue(e.IndividualId, out var dId)) { e.DepartmentId = dId; e.DepartmentName = deptNameById.GetValueOrDefault(dId); }
                 if (teamByInd.TryGetValue(e.IndividualId, out var tId)) { e.TeamId = tId; e.TeamName = teamNameById.GetValueOrDefault(tId); }
             }
@@ -170,7 +189,7 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
         var entity = await db.Users
             .Include(x => x.UserRoles).Include(x => x.UserAssignedUserGroups).ThenInclude(x => x.UserGroup)
             .SingleOrDefaultAsync(x => x.UserId == id && (
-                db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID == org && j.JobStateId == 4 && j.TerminatedDate == null && j.JoinedDate <= today) ||
+                db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID == org) ||
                 (x.UserOrganisation != null && x.UserOrganisation.BusinessEntityID == org &&
                  !db.Jobs.Any(j => j.IndividualID == x.BusinessEntityID && j.OrganisationID != org && j.JobStateId == 4 && j.TerminatedDate == null && j.JoinedDate <= today))))
             ?? throw new InvalidOperationException("Account was not found in this organisation.");

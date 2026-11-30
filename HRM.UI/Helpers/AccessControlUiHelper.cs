@@ -31,6 +31,7 @@ public static class AccessControlUiHelper
         new("business-entity", "Business Entity", "bi-buildings", "Business entity contacts, relations, facilities, and relationship types."),
         new("communications", "Communications", "bi-broadcast", "Announcements, intranet notices, provider integrations, and staff messaging."),
         new("staff", "Core HR & Staff", "bi-people", "General staff administration, bulk uploads, keyholders, and staff search."),
+        new("talent", "Talent Management", "bi-graph-up-arrow", "Talent frameworks, assessment cycles, calibration, development plans, succession, analytics, and reporting."),
         new("data-correction", "Data Correction", "bi-pencil-square", "Data correction requests and approvals for job and position records."),
         new("documents", "Documents & Certificates", "bi-folder2-open", "Official HR documents, contracts, certificates, and signatures."),
         new("employee", "Employee", "bi-person-badge", "Employee profiles, sensitive HR records, medical, disciplinary, and directory visibility."),
@@ -81,6 +82,8 @@ public static class AccessControlUiHelper
             return Module("data-correction");
         if (StartsWithAny(k, "StaffTransfer.") || ContainsAny(text, "StaffTransfer"))
             return Module("staff-transfer");
+        if (StartsWithAny(k, "Talent."))
+            return Module("talent");
         if (StartsWithAny(k, "StaffSeparation.", "TerminateAcrossOrganisation", "Terminate Across Organisation") ||
             ContainsAny(text, "StaffSeparation", "Termination", "Terminate Across"))
             return Module("termination");

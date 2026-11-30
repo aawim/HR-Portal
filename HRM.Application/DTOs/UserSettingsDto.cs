@@ -20,6 +20,7 @@ public class ManagedUserDto
     public bool Approved { get; set; }
     public int StateId { get; set; }
     public string SsoStatus { get; set; } = "";
+    public string EmploymentStatus { get; set; } = "Individual";
     public List<int> DirectPermissionIds { get; set; } = new();
     public List<int> RoleIds { get; set; } = new();
 }
@@ -33,6 +34,7 @@ public class ManagedStaffDto
     public string? TeamName { get; set; }
     public string Name { get; set; } = "";
     public string? EmployeeNumber { get; set; }
+    public string EmploymentStatus { get; set; } = "Individual";
 }
 public class ManagedEnrollmentDto
 {
@@ -45,6 +47,7 @@ public class ManagedEnrollmentDto
     public string? TeamName { get; set; }
     public string Name { get; set; } = "";
     public string Number { get; set; } = "";
+    public string EmploymentStatus { get; set; } = "Individual";
 }
 public class UserSettingsData
 {
