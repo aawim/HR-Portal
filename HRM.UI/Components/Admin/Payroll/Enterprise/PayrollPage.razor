@@ -394,6 +394,13 @@
                                             @exc.Code
                                         </span>
                                         <span class="text-[11px]">@exc.Message</span>
+                                        @if (GetIssueFixUrl(exc) is { } fixUrl)
+                                        {
+                                            <a href="@fixUrl"
+                                               class="ml-auto shrink-0 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100">
+                                                Fix issue
+                                            </a>
+                                        }
                                     </div>
                                 }
                             </div>
@@ -1132,6 +1139,20 @@
     private PayrollRunSummaryRow? selectedRun;
     private PayrollProgressRow? currentProgress;
     private List<PayrollExceptionRow> exceptions = new();
+
+    private static string? GetIssueFixUrl(PayrollExceptionRow issue)
+    {
+        if (issue.IndividualId is not > 0) return null;
+
+        if (issue.Message.Contains("bank account", StringComparison.OrdinalIgnoreCase))
+            return $"/admin/my/workspace/staff/{issue.IndividualId.Value}/bank";
+
+        if (issue.Message.Contains("basic salary", StringComparison.OrdinalIgnoreCase) ||
+            issue.Message.Contains("compensation", StringComparison.OrdinalIgnoreCase))
+            return $"/admin/my/workspace/staff/{issue.IndividualId.Value}/position";
+
+        return null;
+    }
     private List<PayrollEmployeeRow> employees = new();
     private List<PaymentBatchRow> paymentBatches = new();
     private CancellationTokenSource? pollCts;

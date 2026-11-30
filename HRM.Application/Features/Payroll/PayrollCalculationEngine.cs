@@ -62,6 +62,8 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
             input.OvertimeClaims.Any(o => o.Amount < 0 || o.Minutes < 0) ||
             input.Adjustments.Any(a => a.Amount < 0) || input.Deductions.Any(d => d.DueAmount < 0))
             errors.Add("Salary, allowances, overtime and deduction amounts cannot be negative.");
+        if (input.BasicSalary == 0m && !errors.Any(e => e.Contains("basic salary", StringComparison.OrdinalIgnoreCase)))
+            errors.Add("No positive basic salary is configured for this staff member for the payroll period.");
 
         if (periodEnd < periodStart)
         {
@@ -455,7 +457,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         }
 
         decimal fixedAllowances = lines.Where(l => l.ComponentType == SalaryComponentType.FixedAllowance).Sum(l => l.CalculatedAmount);
-        if ((!policy.MinimumWageMaldiviansOnly || input.IsMaldivianCitizen) && policy.MinimumWageMonthly > 0 && workedDays == daysInMonth && (basicSalary + fixedAllowances) < policy.MinimumWageMonthly)
+        if (basicSalary > 0m && (!policy.MinimumWageMaldiviansOnly || input.IsMaldivianCitizen) && policy.MinimumWageMonthly > 0 && workedDays == daysInMonth && (basicSalary + fixedAllowances) < policy.MinimumWageMonthly)
         {
             errors.Add($"Fixed monthly remuneration ({basicSalary + fixedAllowances:F2} {policy.DefaultCurrencyCode}) is below the configured minimum wage ({policy.MinimumWageMonthly:F2} {policy.DefaultCurrencyCode}).");
         }

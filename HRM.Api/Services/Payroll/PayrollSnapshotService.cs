@@ -85,6 +85,13 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
             .OrderByDescending(c => c.ExpiryDate).ThenByDescending(c => c.IdcardId).ToListAsync();
         var passports = await db.Passports.AsNoTracking().Where(c => individualIds.Contains(c.BusinessEntityId))
             .OrderByDescending(c => c.ExpiryDate).ThenByDescending(c => c.PassportId).ToListAsync();
+        var primaryBankAccounts = (await db.StaffBankAccounts.AsNoTracking()
+                .Where(a => individualIds.Contains(a.IndividualId))
+                .OrderByDescending(a => a.IsPrimary)
+                .ThenByDescending(a => a.UpdatedAtUtc ?? a.CreatedAtUtc)
+                .ToListAsync())
+            .GroupBy(a => a.IndividualId)
+            .ToDictionary(g => g.Key, g => g.First());
 
         // 3. Compensation and position framework info
         var compensations = await db.EmployeeCompensations
@@ -251,8 +258,15 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 .All(month => taxHistory.Any(h => h.Month == month));
             var step = stepHistories.FirstOrDefault(s => s.JobId == job.JobId);
             var jp = jobPositions.FirstOrDefault(p => p.JobId == job.JobId);
+            primaryBankAccounts.TryGetValue(job.IndividualID, out var primaryBankAccount);
 
             decimal basicSalary = comp?.BasicSalary ?? step?.BasicSalarySnapshot ?? job.BasicSalary ?? 0m;
+            if (basicSalary <= 0m)
+            {
+                validationErrors.Add(
+                    "No positive basic salary is configured for this staff member for the payroll period. " +
+                    "Configure an effective employee compensation, position-framework salary, or job basic salary, then recalculate payroll.");
+            }
             string? gradeCode = comp?.GradeCode;
             int? stepNumber = comp?.StepNumber;
             string departmentName = "General";
@@ -438,10 +452,10 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 StepNumber: stepNumber,
                 BasicSalary: basicSalary,
                 CurrencyTypeId: comp?.CurrencyTypeId ?? 1,
-                BankName: comp?.BankName ?? string.Empty,
-                BankBranch: comp?.BankBranch ?? string.Empty,
-                BankAccountNumber: comp?.BankAccountNumber ?? string.Empty,
-                AccountHolderName: comp?.AccountHolderName ?? employeeName,
+                BankName: primaryBankAccount?.BankName ?? comp?.BankName ?? string.Empty,
+                BankBranch: primaryBankAccount?.BranchName ?? comp?.BankBranch ?? string.Empty,
+                BankAccountNumber: primaryBankAccount?.AccountNumber ?? comp?.BankAccountNumber ?? string.Empty,
+                AccountHolderName: primaryBankAccount?.AccountHolderName ?? comp?.AccountHolderName ?? employeeName,
                 JoinedDate: DateOnly.FromDateTime(job.JoinedDate),
                 TerminatedDate: job.TerminatedDate.HasValue ? DateOnly.FromDateTime(job.TerminatedDate.Value) : null,
                 Allowances: empAllowances,
