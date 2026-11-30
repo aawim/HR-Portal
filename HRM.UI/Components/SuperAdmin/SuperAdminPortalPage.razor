@@ -1,5 +1,6 @@
 @page "/superadmin"
 @page "/superadmin/{ActiveTab}"
+@page "/superadmin/{ActiveTab}/{SubTab}"
 @using HRM.Components.Admin.Settings
 @using HRM.Components.Admin.Settings.JobTypes
 @using HRM.Components.Admin.Settings.Organisations
@@ -178,7 +179,7 @@
                                     <button type="button"
                                             class="rounded-lg px-3 py-1.5 text-xs font-semibold border transition @(activeSub ? "text-slate-900 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-sky-50")"
                                             style="@(activeSub ? "background-color: #ADD8E6; border-color: #7cc0d8; color: #0f172a;" : null)"
-                                            @onclick="() => selectedUserTab = sub.Tab">
+                                            @onclick="() => SetUserTab(sub.Tab, sub.Key)">
                                         @sub.Label
                                     </button>
                                 }
@@ -253,6 +254,7 @@
 
 @code {
     [Parameter] public string? ActiveTab { get; set; }
+    [Parameter] public string? SubTab { get; set; }
 
     private sealed record TabItem(string Key, string Label, string Icon);
     private sealed record OverviewCard(string TabKey, string Icon, string Title, string Description);
@@ -286,11 +288,11 @@
         new("helpdesk", "bi-headset", "Helpdesk Support", "Monitor cross-organisation Helpdesk bot chats, take over escalated tickets as a live officer, and enable or disable the chatbot globally or per organisation.")
     ];
 
-    private static readonly (UserSettingsTab Tab, string Label)[] UserSubTabs =
+    private static readonly (UserSettingsTab Tab, string Key, string Label)[] UserSubTabs =
     [
-        (UserSettingsTab.Staff, "Staff"),
-        (UserSettingsTab.Accounts, "Accounts"),
-        (UserSettingsTab.Permissions, "Account Permissions")
+        (UserSettingsTab.Staff, "staff", "Staff"),
+        (UserSettingsTab.Accounts, "accounts", "Accounts"),
+        (UserSettingsTab.Permissions, "account-permissions", "Account Permissions")
     ];
 
     private static readonly (string Key, string Label)[] RoleSubTabs =
@@ -349,6 +351,12 @@
     {
         var requested = string.IsNullOrWhiteSpace(ActiveTab) ? "overview" : ActiveTab.Trim().ToLowerInvariant();
         activeTab = Tabs.Any(t => t.Key == requested) ? requested : "overview";
+        if (activeTab == "staff")
+        {
+            var requestedSubTab = string.IsNullOrWhiteSpace(SubTab) ? "staff" : SubTab.Trim().ToLowerInvariant();
+            var match = UserSubTabs.FirstOrDefault(x => x.Key == requestedSubTab);
+            selectedUserTab = string.IsNullOrWhiteSpace(match.Key) ? UserSettingsTab.Staff : match.Tab;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -379,6 +387,12 @@
     private void SetTab(string tabKey)
     {
         activeTab = tabKey;
-        Navigation.NavigateTo($"/superadmin/{tabKey}", replace: false);
+        Navigation.NavigateTo(tabKey == "staff" ? "/superadmin/staff/staff" : $"/superadmin/{tabKey}", replace: false);
+    }
+
+    private void SetUserTab(UserSettingsTab tab, string key)
+    {
+        selectedUserTab = tab;
+        Navigation.NavigateTo($"/superadmin/staff/{key}", replace: false);
     }
 }

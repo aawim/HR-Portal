@@ -663,7 +663,7 @@ public partial class PermissionSettingsService
             ])
     ];
 
-    private async Task EnsureCanonicalSiteMapCatalogAsync(HrmTeContext db)
+    internal static async Task EnsureCanonicalSiteMapCatalogAsync(HrmTeContext db)
     {
         // Only auto-seed into non-empty databases that already have at least one Context or Organisation configured,
         // preserving lightweight unit test fixtures that assert exact counts on minimal seeded tables.

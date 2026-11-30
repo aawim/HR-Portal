@@ -114,20 +114,43 @@
     <!-- Active Policy Banner -->
     @if (currentPolicy != null)
     {
-        <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
-                <span class="rounded-full bg-blue-600 text-white font-bold px-2 py-0.5 text-[10px]">
-                    @currentPolicy.PolicyCode
-                </span>
-                <span class="font-semibold text-slate-800">@currentPolicy.PolicyName</span>
-                <span class="text-slate-500">(@currentPolicy.LegalReference)</span>
+        <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3 shadow-xs text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="rounded-full bg-blue-600 text-white font-bold px-2 py-0.5 text-[10px]">@currentPolicy.PolicyCode</span>
+                    <span class="font-semibold text-slate-800">@currentPolicy.PolicyName</span>
+                    <span class="text-slate-500">(@currentPolicy.LegalReference)</span>
+                </div>
+                <div class="flex items-center gap-4 text-slate-600">
+                    <span>Basis: <strong>@currentPolicy.SalaryDivisor days</strong></span>
+                    <span>Buffer: <strong>@currentPolicy.ArrivalBufferMinutes mins</strong></span>
+                    <span>Buffer Rule: <strong>@currentPolicy.BufferExceededRule</strong></span>
+                </div>
             </div>
-            <div class="flex items-center gap-4 text-slate-600">
-                <span>Basis: <strong>@currentPolicy.SalaryDivisor days</strong></span>
-                <span>Buffer: <strong>@currentPolicy.ArrivalBufferMinutes mins</strong></span>
-                <span>Buffer Rule: <strong>@currentPolicy.BufferExceededRule</strong></span>
-                <span>Make-up Req: <strong>@(currentPolicy.BufferMakeUpRequired ? "Yes" : "No")</strong></span>
-                <span>Pension Adj: <strong>@(currentPolicy.DeductFromPensionableSalary ? "Reg 2021/R-27 Active" : "No")</strong></span>
+
+            <div class="mt-3 border-t border-blue-200 pt-3">
+                <div class="mb-2">
+                    <div class="font-semibold text-slate-800">Per-minute salary deductions</div>
+                    <div class="text-[11px] text-slate-500">Set a fixed MVR amount per minute. Leave blank to calculate from salary and the policy divisor.</div>
+                </div>
+                <div class="flex flex-wrap items-end gap-3">
+                    <label class="block min-w-48">
+                        <span class="mb-1 block font-medium text-slate-700">Late fine (MVR / minute)</span>
+                        <input type="number" min="0" step="0.01" placeholder="Salary based"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
+                               @bind="currentPolicy.LateDeductionRatePerMinute" />
+                    </label>
+                    <label class="block min-w-48">
+                        <span class="mb-1 block font-medium text-slate-700">Absence (MVR / minute)</span>
+                        <input type="number" min="0" step="0.01" placeholder="Salary based"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
+                               @bind="currentPolicy.AbsenceDeductionRatePerMinute" />
+                    </label>
+                    <button type="button" class="app-button app-button-primary app-button-sm"
+                            disabled="@isSavingRates" @onclick="SaveDeductionRatesAsync">
+                        @(isSavingRates ? "Saving…" : "Save deduction rates")
+                    </button>
+                </div>
             </div>
         </div>
     }
@@ -270,6 +293,7 @@
     private DateOnly? loadedPeriodEnd;
 
     private bool isLoading = false;
+    private bool isSavingRates;
     private DateOnly startDate = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
     private DateOnly endDate = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.DaysInMonth(DateTime.UtcNow.Year, DateTime.UtcNow.Month));
     private string selectedStatus = "";
@@ -381,6 +405,36 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task SaveDeductionRatesAsync()
+    {
+        if (currentPolicy == null || isSavingRates) return;
+        if (currentPolicy.LateDeductionRatePerMinute < 0 || currentPolicy.AbsenceDeductionRatePerMinute < 0)
+        {
+            Toasts.Error("Per-minute deduction rates cannot be negative.");
+            return;
+        }
+
+        isSavingRates = true;
+        try
+        {
+            var result = await Client.SavePolicyAsync(currentPolicy);
+            if (result.Success)
+            {
+                Toasts.Success("Per-minute deduction rates saved.");
+                await LoadPolicyAsync();
+            }
+            else Toasts.Error(result.Message ?? "Saving deduction rates failed.");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error($"Saving deduction rates failed: {ex.Message}");
+        }
+        finally
+        {
+            isSavingRates = false;
         }
     }
 

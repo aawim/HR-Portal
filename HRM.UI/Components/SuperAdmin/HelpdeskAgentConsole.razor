@@ -735,7 +735,7 @@
                                autocomplete="one-time-code"
                                maxlength="8"
                                placeholder="••••"
-                               disabled="@verifyingPin"
+                               disabled="@(verifyingPin || takeoverPinSetupRequired)"
                                @bind="takeoverPinInput"
                                @bind:event="oninput"
                                @onkeydown="HandleTakeoverPinKeyDownAsync"
@@ -744,9 +744,9 @@
 
                     @if (!string.IsNullOrWhiteSpace(takeoverPinError))
                     {
-                        <div role="alert" class="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-200">
+                        <div role="alert" class="rounded-xl border px-3 py-2 text-[11px] @(takeoverPinSetupRequired ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200")">
                             @takeoverPinError
-                            @if (takeoverPinError.Contains("My Profile", StringComparison.OrdinalIgnoreCase))
+                            @if (takeoverPinSetupRequired)
                             {
                                 <a href="/profile" class="ml-1 font-bold underline">Go to My Profile</a>
                             }
@@ -760,7 +760,7 @@
                             <button type="button"
                                     class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold shadow-2xs transition disabled:opacity-50"
                                     style="@(OnlineTheme ? "background-color: #0f766e; color: #ffffff;" : "background-color: #ADD8E6; color: #0f172a; border: 1px solid #7cc0d8;")"
-                                    disabled="@(verifyingPin || takeoverPinInput.Trim().Length < 4)"
+                                    disabled="@(verifyingPin || takeoverPinSetupRequired || takeoverPinInput.Trim().Length < 4)"
                                     @onclick="ConfirmTakeOverWithPinAsync">
                                 <AppIcon Name="bi-unlock" Class="text-xs" />
                                 <span>@(verifyingPin ? "Verifying..." : pendingPinAction == TakeoverPinAction.TakeOverAndReply ? "Verify & Send" : "Verify & Take Over")</span>
@@ -801,6 +801,7 @@
 
     private bool showTakeoverPinModal;
     private bool verifyingPin;
+    private bool takeoverPinSetupRequired;
     private string takeoverPinInput = "";
     private string? takeoverPinError;
     private TakeoverPinAction pendingPinAction = TakeoverPinAction.TakeOverOnly;
@@ -1083,6 +1084,7 @@
         pendingPinAction = TakeoverPinAction.TakeOverOnly;
         takeoverPinInput = "";
         takeoverPinError = null;
+        takeoverPinSetupRequired = false;
         showTakeoverPinModal = true;
     }
 
@@ -1092,17 +1094,18 @@
         showTakeoverPinModal = false;
         takeoverPinInput = "";
         takeoverPinError = null;
+        takeoverPinSetupRequired = false;
     }
 
     private async Task HandleTakeoverPinKeyDownAsync(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter" && !verifyingPin && takeoverPinInput.Trim().Length >= 4)
+        if (e.Key == "Enter" && !verifyingPin && !takeoverPinSetupRequired && takeoverPinInput.Trim().Length >= 4)
             await ConfirmTakeOverWithPinAsync();
     }
 
     private async Task ConfirmTakeOverWithPinAsync()
     {
-        if (verifyingPin || selectedTicket == null) return;
+        if (verifyingPin || takeoverPinSetupRequired || selectedTicket == null) return;
         var pin = takeoverPinInput.Trim();
         if (pin.Length < 4)
         {
@@ -1126,11 +1129,19 @@
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Helpdesk takeover PIN verification failed");
             takeoverPinInput = "";
-            takeoverPinError = ex is UnauthorizedAccessException or InvalidOperationException
-                ? ex.Message
-                : "Could not verify Security PIN. Please try again.";
+            takeoverPinSetupRequired = ex.Message.Contains("Set up your", StringComparison.OrdinalIgnoreCase)
+                && ex.Message.Contains("PIN", StringComparison.OrdinalIgnoreCase);
+            if (ex is UnauthorizedAccessException or InvalidOperationException)
+            {
+                takeoverPinError = ex.Message;
+                Logger.LogInformation("Helpdesk takeover PIN verification was rejected: {Reason}", ex.Message);
+            }
+            else
+            {
+                Logger.LogWarning(ex, "Helpdesk takeover PIN verification failed unexpectedly");
+                takeoverPinError = "Could not verify Security PIN. Please try again.";
+            }
         }
         finally
         {

@@ -25,6 +25,8 @@ public sealed class AttendanceDeductionsMapping :
         b.Property(x => x.BufferExceededRule).HasMaxLength(50).IsRequired();
         b.Property(x => x.LateDeductionFormula).HasMaxLength(50).IsRequired();
         b.Property(x => x.AbsenceDeductionFormula).HasMaxLength(50).IsRequired();
+        b.Property(x => x.LateDeductionRatePerMinute).HasPrecision(18, 4);
+        b.Property(x => x.AbsenceDeductionRatePerMinute).HasPrecision(18, 4);
         b.Property(x => x.ServiceAllowanceComponentCode).HasMaxLength(50).IsRequired();
         b.Property(x => x.RoundingMethod).HasMaxLength(50).IsRequired();
         b.Property(x => x.ApprovedByUserId).HasColumnName("ApprovedByUserID");

@@ -26,6 +26,14 @@ public sealed class AttendanceDeductionClient
         return await _http.GetFromJsonAsync<AttendanceDeductionPolicy>(url, ct);
     }
 
+    public async Task<ServiceResult> SavePolicyAsync(AttendanceDeductionPolicy policy, CancellationToken ct = default)
+    {
+        using var resp = await _http.PostAsJsonAsync("/api/v1/attendance-deduction/save-policy", new { policy, userId = 0 }, ct);
+        if (!resp.IsSuccessStatusCode) return ServiceResult.Fail($"Saving deduction rates failed ({(int)resp.StatusCode}).");
+        return await resp.Content.ReadFromJsonAsync<ServiceResult>(cancellationToken: ct)
+            ?? ServiceResult.Fail("Saving deduction rates failed.");
+    }
+
     public async Task<List<AttendanceAdjustmentDto>> GetAdjustmentsAsync(
         int organisationId,
         DateOnly? startDate = null,

@@ -52,6 +52,8 @@ public class UserSettingsService(IDbContextFactory<HrmTeContext> factory, IUserA
         };
         var (actor, org) = await RequireAsync(organisationId, required);
         await using var db = await factory.CreateDbContextAsync();
+        if (tab == UserSettingsTab.Permissions)
+            await PermissionSettingsService.EnsureCanonicalSiteMapCatalogAsync(db);
         var organisations = await db.UserOrganisations.AsNoTracking()
             .Where(x => actor.IsSuperAdministrator || x.BusinessEntityID == org)
             .OrderBy(x => x.Organisation.OrganisationName)

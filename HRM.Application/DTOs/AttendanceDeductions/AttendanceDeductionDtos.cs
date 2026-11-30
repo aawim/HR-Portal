@@ -23,6 +23,8 @@ public sealed record AttendanceDeductionPolicyDto(
     string BufferExceededRule,
     string LateDeductionFormula,
     string AbsenceDeductionFormula,
+    decimal? LateDeductionRatePerMinute,
+    decimal? AbsenceDeductionRatePerMinute,
     bool DeductServiceAllowanceOnAbsence,
     string ServiceAllowanceComponentCode,
     bool DeductFromPensionableSalary,
