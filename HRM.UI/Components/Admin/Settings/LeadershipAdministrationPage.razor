@@ -92,16 +92,43 @@
                 </div>
                 <div class="grid gap-3 md:grid-cols-2">
                     <label class="block text-xs font-medium text-slate-700">
+                        Existing Type
+                        <select class="@InputClass" @bind="selectedTypeId" @bind:after="SelectType">
+                            <option value="0">-- Add new appointment type --</option>
+                            @if (configuration is not null)
+                            {
+                                @foreach (var option in configuration.AppointmentTypes)
+                                {
+                                    <option value="@option.Id">@option.Name@(option.IsActive ? "" : " (Inactive)")</option>
+                                }
+                            }
+                        </select>
+                    </label>
+                    <label class="block text-xs font-medium text-slate-700">
+                        Standard Template
+                        <select class="@InputClass" @bind="selectedTypeTemplate" @bind:after="ApplyTypeTemplate">
+                            <option value="">-- Optional standard type --</option>
+                            @foreach (var appointmentType in StandardAppointmentTypes)
+                            {
+                                <option value="@appointmentType">@appointmentType</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="block text-xs font-medium text-slate-700">
                         Name
-                        <input class="@InputClass" @bind="type.Name" />
+                        <input class="@InputClass" maxlength="120" @bind="type.Name" disabled="@(!canManageTypes)" />
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Description
-                        <input class="@InputClass" @bind="type.Description" />
+                        <input class="@InputClass" maxlength="500" @bind="type.Description" disabled="@(!canManageTypes)" />
+                    </label>
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-700 md:col-span-2">
+                        <input type="checkbox" @bind="type.IsActive" disabled="@(!canManageTypes)" /> Active appointment type
                     </label>
                 </div>
-                <div class="flex justify-end">
-                    <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveTypeAsync">Save Type</button>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="app-button app-button-neutral app-button-sm" disabled="@(!canManageTypes)" @onclick="NewType">New Type</button>
+                    <button type="button" class="app-button app-button-primary app-button-sm" disabled="@(!canManageTypes)" @onclick="SaveTypeAsync">@(type.LeadershipAppointmentTypeId == 0 ? "Add Type" : "Save Changes")</button>
                 </div>
             </div>
 
@@ -130,7 +157,7 @@
                             <option value="0">-- Select appointment type --</option>
                             @if (configuration is not null)
                             {
-                                @foreach (var option in configuration.AppointmentTypes)
+                                @foreach (var option in configuration.AppointmentTypes.Where(x => x.IsActive))
                                 {
                                     <option value="@option.Id">@option.Name</option>
                                 }
@@ -420,14 +447,35 @@
     private string? error;
     private string? message;
     private LeadershipAppointmentTypeInput type = new();
+    private int selectedTypeId;
+    private string selectedTypeTemplate = string.Empty;
+    private bool canManageTypes;
     private LeadershipAppointmentInput appointment = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipResponsibilityInput responsibility = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipAuthorityGrantInput grant = new() { ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipDelegationInput delegation = new() { ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipAttendancePolicyInput policy = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
+    private static readonly string[] StandardAppointmentTypes =
+    [
+        "Minister",
+        "State Minister",
+        "Deputy Minister",
+        "Political Director",
+        "Executive Coordinator",
+        "Senior Executive Director",
+        "Board Chair",
+        "Board Vice Chair",
+        "Board Member",
+        "Commissioner",
+        "Deputy Commissioner",
+        "Special Envoy",
+        "Advisor"
+    ];
 
     protected override async Task OnInitializedAsync()
     {
+        var context = await UserAccess.GetContextAsync();
+        canManageTypes = context?.IsSuperAdministrator == true || await UserAccess.HasPermissionAsync("Leadership.Appointment.Manage");
         var orgId = InitialOrganisationId ?? 0;
         if (orgId <= 0)
         {
@@ -477,7 +525,20 @@
         }
     }
 
-    private Task SaveTypeAsync() => Run(() => Administration.SaveAppointmentTypeAsync(type));
+    private async Task SaveTypeAsync()
+    {
+        await Run(() => Administration.SaveAppointmentTypeAsync(type));
+        if (message is not null) { NewType(); }
+    }
+    private void NewType(){selectedTypeId=0;selectedTypeTemplate="";type=new LeadershipAppointmentTypeInput{IsActive=true};}
+    private void SelectType()
+    {
+        var option=configuration?.AppointmentTypes.FirstOrDefault(x=>x.Id==selectedTypeId);
+        if(option is null){NewType();return;}
+        type=new LeadershipAppointmentTypeInput{LeadershipAppointmentTypeId=option.Id,Name=option.Name,Description=option.Description,IsActive=option.IsActive};
+        selectedTypeTemplate=StandardAppointmentTypes.Contains(option.Name)?option.Name:"";
+    }
+    private void ApplyTypeTemplate(){if(!string.IsNullOrWhiteSpace(selectedTypeTemplate)){type.Name=selectedTypeTemplate;if(string.IsNullOrWhiteSpace(type.Description))type.Description=$"{selectedTypeTemplate} leadership appointment.";}}
     private Task SaveAppointmentAsync() => Run(() => Administration.SaveAppointmentAsync(appointment));
     private Task SaveResponsibilityAsync() => Run(() => Administration.AddResponsibilityAsync(responsibility));
     private Task SaveGrantAsync() => Run(() => Administration.AddAuthorityGrantAsync(grant));
