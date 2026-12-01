@@ -150,6 +150,10 @@
                                 }
                             }
                         </select>
+                        @if (configuration?.LeadershipPeople.Count == 0)
+                        {
+                            <span class="mt-1 block text-[11px] text-amber-700">No appointed people exist. Use “Add appointed person” below first.</span>
+                        }
                         <button type="button" class="mt-1 text-xs font-semibold text-blue-700" @onclick="() => showPersonEditor = !showPersonEditor">+ Add appointed person</button>
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
@@ -177,6 +181,10 @@
                                 }
                             }
                         </select>
+                        @if (configuration?.AppointingAuthorities.Count == 0)
+                        {
+                            <span class="mt-1 block text-[11px] text-amber-700">No appointing authorities exist. Add the issuing office or authority first.</span>
+                        }
                         <button type="button" class="mt-1 text-xs font-semibold text-blue-700" @onclick="() => showAuthorityEditor = !showAuthorityEditor">+ Add appointing authority</button>
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
@@ -191,6 +199,10 @@
                                 }
                             }
                         </select>
+                        @if (configuration?.Appointments.Count == 0)
+                        {
+                            <span class="mt-1 block text-[11px] text-amber-700">No appointments exist. Complete and save step 2 first.</span>
+                        }
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Position Title
@@ -298,7 +310,7 @@
                     </div>
                 }
                 <div class="flex justify-end">
-                    <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveResponsibilityAsync">Add Responsibility</button>
+                    <button type="button" disabled="@(configuration?.Appointments.Count is null or 0)" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50" @onclick="SaveResponsibilityAsync">Add Responsibility</button>
                 </div>
             </div>
 
@@ -320,6 +332,10 @@
                                 }
                             }
                         </select>
+                        @if (configuration?.Responsibilities.Count == 0)
+                        {
+                            <span class="mt-1 block text-[11px] text-amber-700">No organisation responsibilities exist. Complete and save step 3 first.</span>
+                        }
                     </label>
                     <div class="md:col-span-2 rounded-lg border border-slate-200 p-3">
                         <div class="flex items-center justify-between gap-3"><span class="text-xs font-medium text-slate-700">Permissions (@selectedPermissionCodes.Count selected)</span><button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => showPermissionModal = true">Select Permissions</button></div>
@@ -335,7 +351,7 @@
                     </label>
                 </div>
                 <div class="flex justify-end">
-                    <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveGrantsAsync">Add Permission Grants</button>
+                    <button type="button" disabled="@(configuration?.Responsibilities.Count is null or 0)" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50" @onclick="SaveGrantsAsync">Add Permission Grants</button>
                 </div>
             </div>
 
@@ -601,11 +617,11 @@
         selectedTypeTemplate=StandardAppointmentTypes.Contains(option.Name)?option.Name:"";
     }
     private void ApplyTypeTemplate(){if(!string.IsNullOrWhiteSpace(selectedTypeTemplate)){type.Name=selectedTypeTemplate;if(string.IsNullOrWhiteSpace(type.Description))type.Description=$"{selectedTypeTemplate} leadership appointment.";}}
-    private Task SaveAppointmentAsync() => Run(() => Administration.SaveAppointmentAsync(appointment));
-    private async Task SavePersonAsync(){await Run(()=>Administration.SaveLeadershipPersonAsync(person));if(message is not null){person=new();showPersonEditor=false;}}
-    private async Task SaveAuthorityAsync(){await Run(()=>Administration.SaveAppointingAuthorityAsync(authority));if(message is not null){authority=new();showAuthorityEditor=false;}}
+    private async Task SaveAppointmentAsync(){await Run(()=>Administration.SaveAppointmentAsync(appointment));if(message is not null&&configuration?.Appointments.Count>0){responsibility.LeadershipAppointmentId=configuration.Appointments.Max(x=>x.Id);delegation.FromLeadershipAppointmentId=responsibility.LeadershipAppointmentId;policy.LeadershipAppointmentId=responsibility.LeadershipAppointmentId;}}
+    private async Task SavePersonAsync(){await Run(()=>Administration.SaveLeadershipPersonAsync(person));if(message is not null){appointment.LeadershipPersonId=configuration?.LeadershipPeople.Max(x=>x.Id);person=new();showPersonEditor=false;}}
+    private async Task SaveAuthorityAsync(){await Run(()=>Administration.SaveAppointingAuthorityAsync(authority));if(message is not null){appointment.AppointingAuthorityId=configuration?.AppointingAuthorities.Max(x=>x.Id);authority=new();showAuthorityEditor=false;}}
     private async Task SaveResponsibilityTypeAsync(){await Run(()=>Administration.SaveResponsibilityTypeAsync(responsibilityType));if(message is not null){responsibilityType=new();showResponsibilityTypeEditor=false;}}
-    private Task SaveResponsibilityAsync() => Run(() => Administration.AddResponsibilityAsync(responsibility));
+    private async Task SaveResponsibilityAsync(){await Run(()=>Administration.AddResponsibilityAsync(responsibility));if(message is not null&&configuration?.Responsibilities.Count>0)grant.LeadershipAppointmentOrganisationId=configuration.Responsibilities.Max(x=>x.Id);}
     private void TogglePermission(string code,bool selected){if(selected)selectedPermissionCodes.Add(code);else selectedPermissionCodes.Remove(code);}
     private async Task SaveGrantsAsync()
     {
