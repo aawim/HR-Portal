@@ -59,6 +59,8 @@ namespace HRM.DTOs
     {
         public int TaskId { get; set; }
         public int ProjectId { get; set; }
+        public int? ParentTaskId { get; set; }
+        public string ParentTaskTitle { get; set; } = string.Empty;
         public string ProjectName { get; set; } = string.Empty;
         public string TaskReference { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
@@ -71,7 +73,21 @@ namespace HRM.DTOs
         public string Status { get; set; } = "Ongoing"; // Ongoing, Completed, Parked
         public string Priority { get; set; } = "Medium";
         public int Progress { get; set; }
+        public int? DurationMinutes { get; set; }
         public string Remarks { get; set; } = string.Empty;
+        public List<TeamProjectTaskDto> SubTasks { get; set; } = new();
+        public List<TeamProjectTaskDto> Dependencies { get; set; } = new();
+        public List<ProjectTaskCommentDto> Comments { get; set; } = new();
+    }
+
+    public class ProjectTaskCommentDto
+    {
+        public int CommentId { get; set; }
+        public int TaskId { get; set; }
+        public int AuthorStaffId { get; set; }
+        public string AuthorName { get; set; } = string.Empty;
+        public string CommentText { get; set; } = string.Empty;
+        public DateTime CreatedAtUtc { get; set; }
     }
 
     public class Staff360SummaryDto
@@ -281,12 +297,15 @@ namespace HRM.DTOs
     public class CreateTaskInputDto
     {
         public int ProjectId { get; set; }
+        public int? ParentTaskId { get; set; }
+        public List<int> DependencyTaskIds { get; set; } = new();
         public string? TaskReference { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? Description { get; set; }
         public string Priority { get; set; } = "Medium";
         public DateTime? StartDate { get; set; }
         public DateTime? ExpectedEndDate { get; set; }
+        public int? DurationMinutes { get; set; }
         public int? AssignedStaffId { get; set; }
         public string Status { get; set; } = "Ongoing";
         public string? Remarks { get; set; }
@@ -296,6 +315,8 @@ namespace HRM.DTOs
     {
         public int TaskId { get; set; }
         public int ProjectId { get; set; }
+        public int? ParentTaskId { get; set; }
+        public List<int> DependencyTaskIds { get; set; } = new();
         public string? TaskReference { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? Description { get; set; }
@@ -307,6 +328,13 @@ namespace HRM.DTOs
         public string Status { get; set; } = "Ongoing";
         public string Priority { get; set; } = "Medium";
         public int Progress { get; set; }
+        public int? DurationMinutes { get; set; }
         public string? Remarks { get; set; }
+    }
+
+    public class AddProjectTaskCommentInputDto
+    {
+        public int TaskId { get; set; }
+        public string CommentText { get; set; } = string.Empty;
     }
 }

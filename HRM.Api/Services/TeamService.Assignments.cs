@@ -330,6 +330,7 @@ public partial class TeamService
         if (!TaskPriorities.Contains(priority)) throw new ArgumentException("Invalid priority.");
         if (input.StartDate.HasValue && input.ExpectedEndDate.HasValue && input.ExpectedEndDate.Value.Date < input.StartDate.Value.Date)
             throw new ArgumentException("Expected end date cannot be earlier than start date.");
+        if (input.DurationMinutes is <= 0) throw new ArgumentException("Duration must be greater than zero minutes.");
 
         await using var db = await factory.CreateDbContextAsync(ct);
         await EnsureTablesExistAsync(db, ct);
@@ -339,6 +340,18 @@ public partial class TeamService
             ?? throw new ArgumentException("Project not found.");
         await RequireManageProjectAsync(db, project);
         RequireOpenProject(project);
+
+        ProjectTask? parentTask = null;
+        if (input.ParentTaskId is > 0)
+        {
+            parentTask = await db.ProjectTasks.FirstOrDefaultAsync(t => t.TaskId == input.ParentTaskId && t.ProjectId == project.ProjectId, ct)
+                ?? throw new ArgumentException("Parent task must belong to the selected project.");
+        }
+        var dependencyIds = input.DependencyTaskIds.Where(id => id > 0).Distinct().ToList();
+        var validDependencyIds = await db.ProjectTasks.Where(t => dependencyIds.Contains(t.TaskId) && t.ProjectId == project.ProjectId)
+            .Select(t => t.TaskId).ToListAsync(ct);
+        if (validDependencyIds.Count != dependencyIds.Count)
+            throw new ArgumentException("Every dependency must belong to the selected project.");
 
         var taskRef = (input.TaskReference ?? "").Trim();
         if (string.IsNullOrWhiteSpace(taskRef))
@@ -374,6 +387,7 @@ public partial class TeamService
         var task = new ProjectTask
         {
             ProjectId = project.ProjectId,
+            ParentTaskId = parentTask?.TaskId,
             TaskReference = taskRef,
             Title = title,
             Description = input.Description?.Trim(),
@@ -384,6 +398,7 @@ public partial class TeamService
             Status = string.IsNullOrWhiteSpace(input.Status) ? "Ongoing" : input.Status.Trim(),
             Priority = priority,
             Progress = 0,
+            DurationMinutes = input.DurationMinutes,
             Remarks = input.Remarks?.Trim(),
             AssignedAt = input.AssignedStaffId > 0 ? DateTime.UtcNow : null,
             AssignedByStaffId = input.AssignedStaffId > 0 ? actor.IndividualId : null,
@@ -394,6 +409,9 @@ public partial class TeamService
         var audit = await logs.CreateAsync(db, SharedConfig.OperationLogActionTypes.TEAM_STAFF_UPDATE,
             $"Created task {taskRef}: {title} in project {project.Reference}.");
         await db.SaveChangesAsync(ct);
+
+        foreach (var dependencyId in validDependencyIds)
+            db.ProjectTaskDependencies.Add(new ProjectTaskDependency { TaskId = task.TaskId, DependsOnTaskId = dependencyId });
 
         AddHistory(db, project.ProjectId, task.TaskId, input.AssignedStaffId, null,
             input.AssignedStaffId > 0 ? "TaskAssigned" : "TaskCreated",
@@ -602,6 +620,7 @@ public partial class TeamService
         if (!TaskPriorities.Contains(priority)) throw new ArgumentException("Invalid priority.");
         if (input.StartDate.HasValue && input.ExpectedEndDate.HasValue && input.ExpectedEndDate.Value.Date < input.StartDate.Value.Date)
             throw new ArgumentException("Expected end date cannot be earlier than start date.");
+        if (input.DurationMinutes is <= 0) throw new ArgumentException("Duration must be greater than zero minutes.");
 
         await using var db = await factory.CreateDbContextAsync(ct);
         await EnsureTablesExistAsync(db, ct);
@@ -610,6 +629,17 @@ public partial class TeamService
         var task = await db.ProjectTasks.Include(t => t.Project).FirstOrDefaultAsync(t => t.TaskId == input.TaskId, ct)
             ?? throw new ArgumentException("Task not found.");
         await RequireManageProjectAsync(db, task.Project);
+
+        if (input.ParentTaskId == task.TaskId) throw new ArgumentException("A task cannot be its own parent.");
+        if (input.ParentTaskId is > 0 && !await db.ProjectTasks.AnyAsync(t => t.TaskId == input.ParentTaskId && t.ProjectId == task.ProjectId, ct))
+            throw new ArgumentException("Parent task must belong to the same project.");
+        var dependencyIds = input.DependencyTaskIds.Where(id => id > 0 && id != task.TaskId).Distinct().ToList();
+        var validDependencyIds = await db.ProjectTasks.Where(t => dependencyIds.Contains(t.TaskId) && t.ProjectId == task.ProjectId)
+            .Select(t => t.TaskId).ToListAsync(ct);
+        if (validDependencyIds.Count != dependencyIds.Count) throw new ArgumentException("Every dependency must belong to the same project.");
+        if (validDependencyIds.Contains(input.ParentTaskId ?? 0)) throw new ArgumentException("A parent task does not also need to be selected as a dependency.");
+        if (await CreatesDependencyCycleAsync(db, task.ProjectId, task.TaskId, validDependencyIds, ct))
+            throw new ArgumentException("The selected dependencies would create a circular task dependency.");
 
         var previousStaffId = task.AssignedStaffId;
         string? assignedStaffName = task.AssignedStaffName;
@@ -642,6 +672,7 @@ public partial class TeamService
         }
 
         task.Title = title;
+        task.ParentTaskId = input.ParentTaskId > 0 ? input.ParentTaskId : null;
         if (!string.IsNullOrWhiteSpace(input.TaskReference)) task.TaskReference = input.TaskReference.Trim();
         task.Description = input.Description?.Trim();
         task.AssignedStaffId = input.AssignedStaffId > 0 ? input.AssignedStaffId : null;
@@ -649,6 +680,7 @@ public partial class TeamService
         task.Priority = priority;
         if (!string.IsNullOrWhiteSpace(input.Status)) task.Status = input.Status.Trim();
         if (input.Progress >= 0 && input.Progress <= 100) task.Progress = input.Progress;
+        task.DurationMinutes = input.DurationMinutes;
         task.StartDate = input.StartDate?.Date;
         task.ExpectedEndDate = input.ExpectedEndDate?.Date;
         task.ActualCompletionDate = input.ActualCompletionDate?.Date;
@@ -658,6 +690,11 @@ public partial class TeamService
             task.Progress = 100;
         }
         task.Remarks = input.Remarks?.Trim();
+
+        var oldDependencies = await db.ProjectTaskDependencies.Where(d => d.TaskId == task.TaskId).ToListAsync(ct);
+        db.ProjectTaskDependencies.RemoveRange(oldDependencies);
+        foreach (var dependencyId in validDependencyIds)
+            db.ProjectTaskDependencies.Add(new ProjectTaskDependency { TaskId = task.TaskId, DependsOnTaskId = dependencyId });
 
         var audit = await logs.CreateAsync(db, SharedConfig.OperationLogActionTypes.TEAM_STAFF_UPDATE,
             $"Updated task {task.TaskReference}: {task.Title}.");
@@ -670,6 +707,51 @@ public partial class TeamService
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
+    }
+
+    public async Task<ProjectTaskCommentDto> AddTaskCommentAsync(AddProjectTaskCommentInputDto input, CancellationToken ct = default)
+    {
+        var actor = await access.RequireContextAsync();
+        var text = (input.CommentText ?? string.Empty).Trim();
+        if (input.TaskId <= 0 || text.Length is < 1 or > 2000) throw new ArgumentException("Enter a comment of up to 2,000 characters.");
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var task = await db.ProjectTasks.Include(t => t.Project).FirstOrDefaultAsync(t => t.TaskId == input.TaskId, ct)
+            ?? throw new ArgumentException("Task not found.");
+        if (!await CanViewProjectAsync(db, task.Project)) throw new UnauthorizedAccessException("You cannot comment on this task.");
+        var names = await StaffNamesAsync(db, [actor.IndividualId], ct);
+        var row = new ProjectTaskComment
+        {
+            TaskId = task.TaskId,
+            AuthorStaffId = actor.IndividualId,
+            AuthorName = names.GetValueOrDefault(actor.IndividualId, $"Staff #{actor.IndividualId}"),
+            CommentText = text,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        db.ProjectTaskComments.Add(row);
+        await db.SaveChangesAsync(ct);
+        return new ProjectTaskCommentDto { CommentId = row.CommentId, TaskId = row.TaskId, AuthorStaffId = row.AuthorStaffId, AuthorName = row.AuthorName, CommentText = row.CommentText, CreatedAtUtc = row.CreatedAtUtc };
+    }
+
+    private static async Task<bool> CreatesDependencyCycleAsync(HrmTeContext db, int projectId, int taskId, IReadOnlyCollection<int> proposedDependencies, CancellationToken ct)
+    {
+        if (proposedDependencies.Contains(taskId)) return true;
+        var projectTaskIds = await db.ProjectTasks.Where(t => t.ProjectId == projectId).Select(t => t.TaskId).ToListAsync(ct);
+        var edges = await db.ProjectTaskDependencies.Where(d => projectTaskIds.Contains(d.TaskId) && d.TaskId != taskId)
+            .Select(d => new { d.TaskId, d.DependsOnTaskId }).ToListAsync(ct);
+        var byTask = edges.GroupBy(e => e.TaskId).ToDictionary(g => g.Key, g => g.Select(e => e.DependsOnTaskId).ToList());
+        foreach (var dependency in proposedDependencies)
+        {
+            var pending = new Stack<int>(); pending.Push(dependency);
+            var seen = new HashSet<int>();
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                if (current == taskId) return true;
+                if (!seen.Add(current) || !byTask.TryGetValue(current, out var next)) continue;
+                foreach (var id in next) pending.Push(id);
+            }
+        }
+        return false;
     }
 
     public async Task<bool> DeleteTaskAsync(int taskId, CancellationToken ct = default)

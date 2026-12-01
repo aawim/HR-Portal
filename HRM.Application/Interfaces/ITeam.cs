@@ -36,6 +36,7 @@ namespace HRM.Services.Interfaces
         Task<int> CreateTaskAsync(CreateTaskInputDto input, CancellationToken ct = default);
         Task<bool> UpdateTaskAsync(UpdateTaskInputDto input, CancellationToken ct = default);
         Task<bool> DeleteTaskAsync(int taskId, CancellationToken ct = default);
+        Task<ProjectTaskCommentDto> AddTaskCommentAsync(AddProjectTaskCommentInputDto input, CancellationToken ct = default);
         Task<List<AssignmentHistoryDto>> GetAssignmentHistoryAsync(int projectId, int? staffId, CancellationToken ct = default);
         Task<SubTeamWorkspaceDto> LoadSubTeamsAsync(int parentTeamId, CancellationToken ct = default);
         Task<int> SaveSubTeamAsync(SaveSubTeamDto model, CancellationToken ct = default);

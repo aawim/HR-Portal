@@ -268,6 +268,10 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
         await EnsureTablesExistAsync(db, ct);
         var task = await db.ProjectTasks.AsNoTracking()
             .Include(t => t.Project)
+            .Include(t => t.ParentTask)
+            .Include(t => t.SubTasks)
+            .Include(t => t.Comments)
+            .Include(t => t.Dependencies).ThenInclude(d => d.DependsOnTask)
             .FirstOrDefaultAsync(t => t.TaskId == taskId, ct);
 
         if (task?.Project != null) await EnsureOrganisationAsync(task.Project.OrganisationId);
@@ -277,6 +281,8 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
         {
             TaskId = task.TaskId,
             ProjectId = task.ProjectId,
+            ParentTaskId = task.ParentTaskId,
+            ParentTaskTitle = task.ParentTask?.Title ?? string.Empty,
             ProjectName = task.Project?.Name ?? "General Project",
             TaskReference = task.TaskReference,
             Title = task.Title,
@@ -289,7 +295,15 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
             Status = task.Status,
             Priority = task.Priority,
             Progress = task.Progress,
-            Remarks = task.Remarks ?? string.Empty
+            DurationMinutes = task.DurationMinutes,
+            Remarks = task.Remarks ?? string.Empty,
+            SubTasks = task.SubTasks.OrderBy(t => t.CreatedAt).Select(MapTaskSummary).ToList(),
+            Dependencies = task.Dependencies.OrderBy(d => d.DependsOnTask.Title).Select(d => MapTaskSummary(d.DependsOnTask)).ToList(),
+            Comments = task.Comments.OrderBy(c => c.CreatedAtUtc).Select(c => new ProjectTaskCommentDto
+            {
+                CommentId = c.CommentId, TaskId = c.TaskId, AuthorStaffId = c.AuthorStaffId,
+                AuthorName = c.AuthorName, CommentText = c.CommentText, CreatedAtUtc = c.CreatedAtUtc
+            }).ToList()
         };
     }
 
@@ -869,7 +883,7 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
             PlannedEndDate = p.PlannedEndDate,
             ActualEndDate = p.ActualEndDate,
             Status = p.Status,
-            ProgressPercentage = p.ProgressPercentage,
+            ProgressPercentage = p.Tasks.Count == 0 ? p.ProgressPercentage : (int)Math.Round(p.Tasks.Average(t => Math.Clamp(t.Progress, 0, 100))),
             CompletedTaskCount = completed,
             OngoingTaskCount = ongoing,
             ParkedTaskCount = parked,
@@ -890,6 +904,8 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
             {
                 TaskId = t.TaskId,
                 ProjectId = t.ProjectId,
+                ParentTaskId = t.ParentTaskId,
+                ParentTaskTitle = t.ParentTaskId.HasValue ? p.Tasks.FirstOrDefault(x => x.TaskId == t.ParentTaskId)?.Title ?? string.Empty : string.Empty,
                 ProjectName = p.Name,
                 TaskReference = t.TaskReference,
                 Title = t.Title,
@@ -902,10 +918,21 @@ public partial class TeamService(IDbContextFactory<HrmTeContext> factory, IUserA
                 Status = t.Status,
                 Priority = t.Priority,
                 Progress = t.Progress,
+                DurationMinutes = t.DurationMinutes,
                 Remarks = t.Remarks ?? string.Empty
             }).ToList()
         };
     }
+
+    private static TeamProjectTaskDto MapTaskSummary(ProjectTask t) => new()
+    {
+        TaskId = t.TaskId, ProjectId = t.ProjectId, TaskReference = t.TaskReference, Title = t.Title,
+        Description = t.Description ?? string.Empty, AssignedStaffId = t.AssignedStaffId,
+        AssignedStaffName = t.AssignedStaffName ?? string.Empty, StartDate = t.StartDate,
+        ExpectedEndDate = t.ExpectedEndDate, ActualCompletionDate = t.ActualCompletionDate,
+        Status = t.Status, Priority = t.Priority, Progress = t.Progress,
+        DurationMinutes = t.DurationMinutes, Remarks = t.Remarks ?? string.Empty
+    };
 
     private static List<TeamProjectDto> GetFallbackProjects(int teamId, string teamName, int orgId)
     {

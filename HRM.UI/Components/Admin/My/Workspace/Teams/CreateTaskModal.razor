@@ -48,6 +48,37 @@
                            @bind="model.Title" />
                 </div>
 
+                @if (ExistingTasks?.Count > 0)
+                {
+                    <div class="rounded-xl border border-blue-200 bg-blue-50/40 dark:bg-blue-950/20 dark:border-blue-900 p-3 space-y-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 p-1">Parent task / create as subtask</label>
+                            <input type="search" placeholder="Search existing tasks…" @bind="taskSearch" @bind:event="oninput"
+                                   class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
+                            <select class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                    @bind="model.ParentTaskId">
+                                <option value="">No parent — main task</option>
+                                @foreach (var task in FilteredTasks)
+                                {
+                                    <option value="@task.TaskId">@task.TaskReference — @task.Title</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <span class="block text-xs font-semibold text-slate-700 dark:text-slate-300 p-1">Dependency tasks</span>
+                            <div class="max-h-28 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach (var task in FilteredTasks.Where(t => t.TaskId != model.ParentTaskId))
+                                {
+                                    <label class="flex items-center gap-2 p-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                                        <input type="checkbox" checked="@model.DependencyTaskIds.Contains(task.TaskId)" @onchange="e => ToggleDependency(task.TaskId, e.Value is true)" />
+                                        <span><strong>@task.TaskReference</strong> — @task.Title</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
                 <!-- Reference & Priority -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -111,7 +142,7 @@
                 </div>
 
                 <!-- Start Date & Expected End Date -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                             Start Date
@@ -119,6 +150,12 @@
                         <input type="date"
                                class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
                                @bind="model.StartDate" />
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Duration (minutes)</label>
+                        <input type="number" min="1" step="15" placeholder="e.g. 120"
+                               class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs"
+                               @bind="model.DurationMinutes" />
                     </div>
 
                     <div>
@@ -146,7 +183,7 @@
                 <!-- Remarks -->
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Internal Notes / Remarks
+                        Task Notes
                     </label>
                     <input type="text"
                            maxlength="1000"
@@ -188,12 +225,17 @@
     [Parameter] public int ProjectId { get; set; }
     [Parameter] public string? ProjectName { get; set; }
     [Parameter] public List<CreateProjectModal.StaffOptionDto>? StaffOptions { get; set; }
+    [Parameter] public List<TeamProjectTaskDto>? ExistingTasks { get; set; }
     [Parameter] public EventCallback<int> OnSaved { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private CreateTaskInputDto model = new();
     private bool busy;
     private string? error;
+    private string taskSearch = string.Empty;
+    private IEnumerable<TeamProjectTaskDto> FilteredTasks => (ExistingTasks ?? []).Where(t =>
+        string.IsNullOrWhiteSpace(taskSearch) || t.Title.Contains(taskSearch, StringComparison.OrdinalIgnoreCase) ||
+        t.TaskReference.Contains(taskSearch, StringComparison.OrdinalIgnoreCase));
 
     protected override void OnParametersSet()
     {
@@ -207,7 +249,14 @@
                 Status = "Ongoing",
                 StartDate = DateTime.Today
             };
+            taskSearch = string.Empty;
         }
+    }
+
+    private void ToggleDependency(int taskId, bool selected)
+    {
+        if (selected && !model.DependencyTaskIds.Contains(taskId)) model.DependencyTaskIds.Add(taskId);
+        if (!selected) model.DependencyTaskIds.Remove(taskId);
     }
 
     private async Task SaveAsync()

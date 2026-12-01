@@ -825,6 +825,9 @@ namespace HRM.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
 
@@ -17406,6 +17409,9 @@ namespace HRM.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ParentTaskId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("StaffId")
                         .HasColumnType("int");
 
@@ -17551,9 +17557,35 @@ namespace HRM.Migrations
 
                     b.HasIndex("AssignedStaffId");
 
+                    b.HasIndex("ParentTaskId");
+
                     b.HasIndex("ProjectId", "Status");
 
                     b.ToTable("PR_ProjectTasks", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.ProjectTaskComment", b =>
+                {
+                    b.Property<int>("CommentId").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CommentId"));
+                    b.Property<int>("AuthorStaffId").HasColumnType("int");
+                    b.Property<string>("AuthorName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("CommentText").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("TaskId").HasColumnType("int");
+                    b.HasKey("CommentId");
+                    b.HasIndex("TaskId", "CreatedAtUtc");
+                    b.ToTable("PR_ProjectTaskComments", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.ProjectTaskDependency", b =>
+                {
+                    b.Property<int>("TaskId").HasColumnType("int");
+                    b.Property<int>("DependsOnTaskId").HasColumnType("int");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("TaskId", "DependsOnTaskId");
+                    b.HasIndex("DependsOnTaskId");
+                    b.ToTable("PR_ProjectTaskDependencies", (string)null);
                 });
 
             modelBuilder.Entity("HRM.Models.Recruitment.RecruitmentApplicant", b =>
@@ -31682,7 +31714,30 @@ namespace HRM.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("HRM.Models.ProjectTask", "ParentTask")
+                        .WithMany("SubTasks")
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ParentTask");
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("HRM.Models.ProjectTaskComment", b =>
+                {
+                    b.HasOne("HRM.Models.ProjectTask", "Task")
+                        .WithMany("Comments").HasForeignKey("TaskId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("HRM.Models.ProjectTaskDependency", b =>
+                {
+                    b.HasOne("HRM.Models.ProjectTask", "DependsOnTask")
+                        .WithMany("DependentTasks").HasForeignKey("DependsOnTaskId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("HRM.Models.ProjectTask", "Task")
+                        .WithMany("Dependencies").HasForeignKey("TaskId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("DependsOnTask");
+                    b.Navigation("Task");
                 });
 
             modelBuilder.Entity("HRM.Models.Recruitment.RecruitmentApplication", b =>
@@ -35956,6 +36011,14 @@ namespace HRM.Migrations
                     b.Navigation("Members");
 
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("HRM.Models.ProjectTask", b =>
+                {
+                    b.Navigation("Comments");
+                    b.Navigation("Dependencies");
+                    b.Navigation("DependentTasks");
+                    b.Navigation("SubTasks");
                 });
 
             modelBuilder.Entity("HRM.Models.Request", b =>
