@@ -22,7 +22,7 @@ public partial class LeadershipExternalRegistries : Migration
         }, constraints: table =>
         {
             table.PrimaryKey("PK_LM_LeadershipPeople", x => x.LeadershipPersonId);
-            table.ForeignKey("FK_LM_LeadershipPeople_Individuals_LinkedIndividualId", x => x.LinkedIndividualId, "Individuals", "BusinessEntityId", onDelete: ReferentialAction.Restrict);
+            table.ForeignKey("FK_LM_LeadershipPeople_BE_Individuals_LinkedIndividualId", x => x.LinkedIndividualId, "BE_Individuals", "BusinessEntityId", onDelete: ReferentialAction.Restrict);
         });
         migrationBuilder.CreateTable("LM_AppointingAuthorities", table => new
         {
@@ -46,7 +46,7 @@ public partial class LeadershipExternalRegistries : Migration
         migrationBuilder.Sql("""
             INSERT INTO LM_LeadershipPeople (FullName, Identifier, Email, LinkedIndividualId, IsActive)
             SELECT DISTINCT LTRIM(RTRIM(COALESCE(i.FirstNameEnglish, '') + ' ' + COALESCE(i.LastNameEnglish, ''))), NULL, NULL, a.IndividualId, 1
-            FROM LM_Appointments a INNER JOIN Individuals i ON i.BusinessEntityId = a.IndividualId WHERE a.IndividualId IS NOT NULL;
+            FROM LM_Appointments a INNER JOIN BE_Individuals i ON i.BusinessEntityId = a.IndividualId WHERE a.IndividualId IS NOT NULL;
             INSERT INTO LM_AppointingAuthorities (Name, AuthorityType, LinkedOrganisationId, IsActive)
             SELECT DISTINCT o.OrganisationName, 'Organisation', a.AppointingOrganisationId, 1
             FROM LM_Appointments a INNER JOIN Organisations o ON o.BusinessEntityID = a.AppointingOrganisationId WHERE a.AppointingOrganisationId IS NOT NULL;
