@@ -38,6 +38,7 @@ public static class AccessControlUiHelper
         new("individual", "Individual", "bi-person-vcard", "Individual identity records, ID cards, contacts, relations, and personal documents."),
         new("items", "Items & Assets", "bi-box-seam", "Item requisitions, stock catalogue, and staff asset tracking."),
         new("job", "Job", "bi-briefcase", "Employment jobs, job requests, job leave types, and job assignments."),
+        new("leadership", "Leadership", "bi-person-workspace", "Leadership appointments, appointing authorities, organisation responsibilities, delegated authority, and attendance policies."),
         new("leave", "Leave", "bi-calendar2-check", "Leave applications, sick/family leave, entitlements, policies, and handovers."),
         new("organisation", "Organisation & Structure", "bi-building", "Departments, teams, operational groups, events, calendars, and leadership."),
         new("overtime", "Overtime", "bi-lightning-charge", "Overtime pre-approvals, overtime claims, reviews, approvals, and payments."),
@@ -84,6 +85,8 @@ public static class AccessControlUiHelper
             return Module("staff-transfer");
         if (StartsWithAny(k, "Talent."))
             return Module("talent");
+        if (StartsWithAny(k, "Leadership.") || ContainsAny(text, "Leadership Appointment", "Leadership Authority"))
+            return Module("leadership");
         if (StartsWithAny(k, "StaffSeparation.", "TerminateAcrossOrganisation", "Terminate Across Organisation") ||
             ContainsAny(text, "StaffSeparation", "Termination", "Terminate Across"))
             return Module("termination");
@@ -134,7 +137,7 @@ public static class AccessControlUiHelper
             return Module("platform");
         if (ContainsAny(text, "Role", "Permission", "UserGroup", "Access", "Super.Admin"))
             return Module("security");
-        if (StartsWithAny(k, "Organisation.", "OrganisationEvent.", "Leadership.") ||
+        if (StartsWithAny(k, "Organisation.", "OrganisationEvent.") ||
             ContainsAny(text, "Organisation", "Department", "Team", "Group", "Location", "Calendar", "Event", "Leadership", "Structure"))
             return Module("organisation");
 
