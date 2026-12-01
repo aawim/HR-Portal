@@ -44,6 +44,7 @@ public sealed class EndpointSecurityTests
                     services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddScheme<AuthenticationSchemeOptions, TestAuthentication>(CookieAuthenticationDefaults.AuthenticationScheme, _ => { });
                 services.AddSingleton<IUserAccessService>(Access);
                 services.AddSingleton<IDbContextFactory<HrmTeContext>>(new QueryFactory());
+                services.AddSingleton<IOperationLogService>(StubProxy.For<IOperationLogService>((_, _) => Task.FromResult(new OperationLog { OperationLogId = 1 })));
                 services.AddSingleton<IAttendanceRequestService>(Attendance);
                 if (rootAuthentication)
                 {

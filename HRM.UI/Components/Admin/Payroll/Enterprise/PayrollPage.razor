@@ -3,12 +3,14 @@
 @rendermode RenderMode.InteractiveServer
 @implements IDisposable
 @using HRM.Application.Contracts.Pages
+@using HRM.Application.Features.Payroll
 @using HRM.DTOs
 @using HRM.Models.Payroll
 @using System.Threading
 @inject IEnterprisePayroll Payroll
 @inject HRM.Services.ToastService Toasts
 @inject IJSRuntime JS
+@inject HRM.UI.Services.Payroll.PayrollOrganisationSelection PayrollOrganisation
 
 <PageTitle>Enterprise Payroll &amp; Compensation Management</PageTitle>
 
@@ -33,6 +35,26 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
+            <label class="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Organisation</span>
+                <select class="min-w-40 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-teal-500"
+                        value="@selectedOrganisationId"
+                        disabled="@(isLoadingOrganisations || organisationOptions.Count == 0)"
+                        @onchange="OnOrganisationChangedAsync">
+                    @if (organisationOptions.Count == 0)
+                    {
+                        <option value="0">@(isLoadingOrganisations ? "Loading…" : "No organisations")</option>
+                    }
+                    else
+                    {
+                        @foreach (var org in organisationOptions)
+                        {
+                            <option value="@org.OrganisationId">@org.OrganisationName</option>
+                        }
+                    }
+                </select>
+            </label>
+
             <button type="button"
                     class="app-button app-button-neutral app-button-sm"
                     title="@(isFullWidth ? "Shrink to standard layout" : "Expand to full page width")"
@@ -128,6 +150,11 @@
         <!-- Narrow Sub-Navigation Bar -->
         <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1 overflow-x-auto" role="tablist" aria-label="Payroll sections">
+                <button type="button" role="tab" aria-selected="@(activeTab == "configuration")"
+                        class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "configuration" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
+                        @onclick="@(() => activeTab = "configuration")">
+                    Payroll Configuration
+                </button>
                 <button type="button" role="tab" aria-selected="@(activeTab == "runs")"
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "runs" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
                         @onclick="@(() => activeTab = "runs")">
@@ -138,15 +165,15 @@
                         @onclick="@(() => LoadEmployeesAsync())">
                     Employee Payroll Results
                 </button>
+                <button type="button" role="tab" aria-selected="@(activeTab == "deductions")"
+                        class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "deductions" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
+                        @onclick="LoadDeductionsAsync">
+                    Deduction Review
+                </button>
                 <button type="button" role="tab" aria-selected="@(activeTab == "payments")"
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "payments" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
                         @onclick="@(() => LoadPaymentBatchesAsync())">
                     Payment Batches &amp; Bank Files
-                </button>
-                <button type="button" role="tab" aria-selected="@(activeTab == "periods")"
-                        class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "periods" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
-                        @onclick="@(() => activeTab = "periods")">
-                    Periods &amp; Configurations
                 </button>
                 <button type="button" role="tab" aria-selected="@(activeTab == "attendance")"
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "attendance" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
@@ -271,7 +298,7 @@
                         {
                             <button type="button"
                                     class="w-full inline-flex items-center justify-center gap-1.5 rounded-lg @(selectedRun.Status == (int)PayrollRunStatus.Failed || selectedRun.Status == (int)PayrollRunStatus.ValidationFailed ? "bg-rose-600 hover:bg-rose-700" : "bg-blue-600 hover:bg-blue-700") px-3 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
-                                    @onclick="QueueCalculationAsync">
+                                    @onclick="OpenCalculateModalAsync">
                                 <AppIcon Name="refresh" Class="h-4 w-4 text-base" />
                                 <span>
                                     @(selectedRun.Status switch
@@ -371,6 +398,9 @@
                                     <button type="button" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" @onclick='() => ExportStatutoryAsync("PAYROLL_REGISTER_CSV")'>
                                         Full Payroll Register CSV
                                     </button>
+                                    <button type="button" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" @onclick='() => ExportStatutoryAsync("GL_JOURNAL")'>
+                                        GL Journal (double-entry CSV)
+                                    </button>
                                 </div>
                             </div>
                         }
@@ -417,7 +447,7 @@
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-bold text-slate-900">Itemized Employee Payroll Results</h2>
+                    <h2 class="text-sm font-bold text-slate-900">Employee Payroll Results — Approved Period Components</h2>
                     <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
                         @employees.Count records
                     </span>
@@ -448,6 +478,10 @@
                                 <th class="p-2.5">Employee</th>
                                 <th class="p-2.5">Position / Dept</th>
                                 <th class="p-2.5 text-right">Base Salary</th>
+                                <th class="p-2.5 text-right">Position Allow.</th>
+                                <th class="p-2.5 text-right">Attendance Allow.</th>
+                                <th class="p-2.5 text-right">Other Allow.</th>
+                                <th class="p-2.5 text-right">Approved OT</th>
                                 <th class="p-2.5 text-right">Gross Earnings</th>
                                 <th class="p-2.5 text-right">Total Deductions</th>
                                 <th class="p-2.5 text-right">Employer Pension</th>
@@ -469,6 +503,10 @@
                                         <div class="text-[11px] text-slate-400">@emp.DepartmentName</div>
                                     </td>
                                     <td class="p-2.5 text-right font-medium">@emp.BaseSalary.ToString("N2")</td>
+                                    <td class="p-2.5 text-right">@PositionAllowanceAmount(emp).ToString("N2")</td>
+                                    <td class="p-2.5 text-right">@AttendanceAllowanceAmount(emp).ToString("N2")</td>
+                                    <td class="p-2.5 text-right">@OtherAllowanceAmount(emp).ToString("N2")</td>
+                                    <td class="p-2.5 text-right font-semibold text-violet-700">@ApprovedOvertimeAmount(emp).ToString("N2")</td>
                                     <td class="p-2.5 text-right font-bold text-emerald-700">@emp.GrossEarnings.ToString("N2")</td>
                                     <td class="p-2.5 text-right font-bold text-amber-700">@emp.TotalDeductions.ToString("N2")</td>
                                     <td class="p-2.5 text-right text-slate-500">@emp.EmployerContributions.ToString("N2")</td>
@@ -495,6 +533,41 @@
                         </tbody>
                     </table>
                 </div>
+            }
+        </div>
+    }
+
+    @if (activeTab == "deductions")
+    {
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div><h2 class="text-sm font-bold text-slate-900">Deduction review before finalisation</h2><p class="text-xs text-slate-500">Review calculated pension, leave, attendance, loan, and other employee deductions. Add a correction before re-calculating the run.</p></div>
+                @if (selectedRun is not null) { <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">@selectedRun.TotalDeductions.ToString("N2") MVR total</span> }
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"><div class="text-[10px] font-bold uppercase text-amber-700">Late fine</div><div class="text-sm font-bold text-amber-900">@LateFineTotal.ToString("N2") MVR</div></div>
+                <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2"><div class="text-[10px] font-bold uppercase text-rose-700">Absent fine</div><div class="text-sm font-bold text-rose-900">@AbsentFineTotal.ToString("N2") MVR</div></div>
+                <div class="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2"><div class="text-[10px] font-bold uppercase text-violet-700">Total leave deduction</div><div class="text-sm font-bold text-violet-900">@LeaveDeductionTotal.ToString("N2") MVR</div></div>
+            </div>
+            @if (selectedRun is null)
+            {
+                <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">Select and calculate a payroll run first.</div>
+            }
+            else if (employees.Count == 0)
+            {
+                <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">No calculated employee deductions are available for this run.</div>
+            }
+            else
+            {
+                <div class="overflow-x-auto rounded-xl border border-slate-200"><table class="w-full text-left text-xs"><thead class="bg-slate-50 text-slate-700"><tr><th class="p-2.5">Employee</th><th class="p-2.5">Deduction</th><th class="p-2.5">Source</th><th class="p-2.5 text-right">Amount</th><th class="p-2.5 text-right">Action</th></tr></thead><tbody class="divide-y divide-slate-100">
+                    @foreach (var employee in employees)
+                    {
+                        @foreach (var line in employee.Lines.Where(IsEmployeeDeduction))
+                        {
+                            <tr class="hover:bg-slate-50"><td class="p-2.5"><div class="font-semibold text-slate-900">@employee.EmployeeName</div><div class="text-[11px] text-slate-500">@employee.EmployeeNumber</div></td><td class="p-2.5"><div class="font-medium">@line.ComponentName</div><div class="font-mono text-[10px] text-slate-500">@line.ComponentCode</div></td><td class="p-2.5 text-slate-500">@line.SourceReference</td><td class="p-2.5 text-right font-semibold text-amber-700">@line.CalculatedAmount.ToString("N2")</td><td class="p-2.5 text-right"><button type="button" class="app-button app-button-secondary app-button-sm" disabled="@(selectedRun.Status is (int)PayrollRunStatus.Approved or (int)PayrollRunStatus.Finalised or (int)PayrollRunStatus.PaymentPrepared or (int)PayrollRunStatus.Paid)" @onclick="() => OpenDeductionCorrection(employee, line)">Adjust</button></td></tr>
+                        }
+                    }
+                </tbody></table></div>
             }
         </div>
     }
@@ -565,8 +638,8 @@
                 </div>
             }
         </div>
-    }    <!-- TAB 4: PERIODS & CONFIGURATION -->
-    @if (activeTab == "periods")
+    }    <!-- TAB: PAYROLL CONFIGURATION -->
+    @if (activeTab == "configuration")
     {
         <div class="flex flex-col gap-4">
 
@@ -578,9 +651,9 @@
                             <span class="rounded-lg bg-indigo-50 p-1.5 text-indigo-700">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                             </span>
-                            <h2 class="text-sm font-bold text-slate-900">Statutory Pension &amp; Payroll Calculation Rules</h2>
+                            <h2 class="text-sm font-bold text-slate-900">Payroll Configuration</h2>
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">Configure Maldives Pension Act contribution rates, overtime multipliers, and automated cutoff day templates applied across all payroll runs.</p>
+                            <p class="text-xs text-slate-500 mt-1">Review and save all payroll policy settings before creating or calculating a run.</p>
                     </div>
                     <button type="button"
                             class="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1.5 shadow-xs"
@@ -641,6 +714,19 @@
                             <input type="checkbox" @bind="configAllowancesPensionable" />
                             Include allowances in pensionable wage (MRPS default: off)
                         </label>
+                        <div class="rounded-lg border border-indigo-200 bg-white/80 p-2.5 space-y-1.5">
+                            <div class="font-semibold text-[11px] text-slate-800">New Pay Framework pension basis</div>
+                            <p class="text-[10px] text-slate-500">Select one or more components. Step uses the current job-matrix step salary and is not counted twice when Basic Salary is also selected.</p>
+                            <div class="flex flex-wrap gap-x-3 gap-y-1.5">
+                                @foreach (var component in PensionablePayComponentOptions)
+                                {
+                                    <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                                        <input type="checkbox" checked="@IsPensionablePayComponentSelected(component.Code)" @onchange="() => TogglePensionablePayComponent(component.Code)" />
+                                        @component.Name
+                                    </label>
+                                }
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Overtime & Employment Act Column -->
@@ -701,6 +787,22 @@
                                        class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900"
                                        @bind="configRamadanAllowance" />
                             </div>
+                            <div>
+                                <label class="font-semibold text-slate-700">Gratuity days/year</label>
+                                <input type="number" step="1" min="0" max="365"
+                                       class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900"
+                                       @bind="configGratuityDaysPerYear" />
+                            </div>
+                        </div>
+                        <div class="rounded-lg border border-amber-200 bg-white/70 p-2 space-y-2">
+                            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700"><input type="checkbox" @bind="configDeductAttendanceAllowanceOnLeave" /> State Pay Framework: withhold daily Attendance Allowance on selected approved leave</label>
+                            <button type="button" class="app-button app-button-secondary app-button-sm w-full justify-between" @onclick="OpenAttendancePositionPicker"><span>Eligible positions</span><span>@SelectedAttendancePositionCount selected</span></button>
+                            <button type="button" class="app-button app-button-secondary app-button-sm w-full justify-between" @onclick="OpenAttendanceLeavePicker"><span>Attendance leave types</span><span>@SelectedAttendanceLeaveCount selected</span></button>
+                            <label class="block text-[11px] font-medium text-slate-700">Attendance allowance names (comma-separated)<input class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" @bind="configAttendanceAllowanceTypeNames" placeholder="Attendance Allowance" /></label>
+                            <label class="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700"><input type="checkbox" @bind="configDeductServiceAllowanceOnSickLeave" /> Legacy structure: deduct Service Allowance for sick leave (CSC Article 160)</label>
+                            <label class="block text-[11px] font-medium text-slate-700">Service allowance leave type codes (comma-separated)<input class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" @bind="configServiceAllowanceLeaveTypeCodes" placeholder="SICK" /></label>
+                            <label class="block text-[11px] font-medium text-slate-700">Service allowance names (comma-separated)<input class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" @bind="configServiceAllowanceTypeNames" placeholder="Service Allowance" /></label>
+                            <p class="text-[10px] text-slate-500">When positions are listed, only staff currently assigned to those positions use Attendance Allowance deductions. Other staff continue under their applicable base-salary or Service Allowance leave rules.</p>
                         </div>
                     </div>
 
@@ -1060,6 +1162,132 @@
     </div>
 }
 
+<!-- MODAL 2B: SELECT PAYROLL RUN SCOPE -->
+@if (showCalculateModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-xl border border-slate-200 flex flex-col gap-3 max-h-[90vh] overflow-hidden">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Generate Payroll Run</h3>
+                    <p class="text-[11px] text-slate-500">
+                        Organisation: <span class="font-semibold text-slate-700">@SelectedOrganisationName</span>.
+                        Choose who is included in this calculation. Existing draft results for this run are cleared when queued.
+                    </p>
+                </div>
+                <button type="button" class="text-slate-400 hover:text-slate-600" @onclick="() => showCalculateModal = false">✕</button>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <input id="scopeAllOrg" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-blue-600"
+                       checked="@scopeAllOrganisation"
+                       @onchange="e => scopeAllOrganisation = (bool?)e.Value == true" />
+                <label for="scopeAllOrg" class="text-xs font-semibold text-slate-700">Entire organisation (no scope filter)</label>
+            </div>
+
+            @if (!scopeAllOrganisation)
+            {
+                @if (isLoadingScopeOptions)
+                {
+                    <div class="py-8 text-center text-xs font-semibold text-slate-500">Loading departments, teams and employees…</div>
+                }
+                else if (scopeOptions == null)
+                {
+                    <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                        Could not load selection options. Close and try again.
+                    </div>
+                }
+                else
+                {
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 min-h-0 overflow-hidden">
+                        <div class="flex flex-col rounded-lg border border-slate-200 min-h-0">
+                            <div class="border-b border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                                Departments (@scopeDepartmentIds.Count)
+                            </div>
+                            <div class="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                                @if (scopeOptions.Departments.Count == 0)
+                                {
+                                    <div class="px-1 py-2 text-[11px] text-slate-400">No departments with active staff.</div>
+                                }
+                                @foreach (var d in scopeOptions.Departments)
+                                {
+                                    <label class="flex items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                        <input type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                               checked="@scopeDepartmentIds.Contains(d.OrganisationStructureId)"
+                                               @onchange="e => ToggleDepartment(d.OrganisationStructureId, (bool?)e.Value == true)" />
+                                        <span class="truncate">@d.Name</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col rounded-lg border border-slate-200 min-h-0">
+                            <div class="border-b border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                                Teams &amp; Sub-teams (@scopeTeamIds.Count)
+                            </div>
+                            <div class="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                                @if (scopeOptions.Teams.Count == 0)
+                                {
+                                    <div class="px-1 py-2 text-[11px] text-slate-400">No teams configured.</div>
+                                }
+                                @foreach (var t in scopeOptions.Teams)
+                                {
+                                    <label class="flex items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                        <input type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                               checked="@scopeTeamIds.Contains(t.TeamId)"
+                                               @onchange="e => ToggleTeam(t.TeamId, (bool?)e.Value == true)" />
+                                        <span class="truncate">@(t.ParentTeamId.HasValue ? "↳ " : "")@t.Name</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col rounded-lg border border-slate-200 min-h-0">
+                            <div class="border-b border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                                Employees (@scopeIndividualIds.Count)
+                            </div>
+                            <div class="p-1.5 pb-0">
+                                <input type="text" class="w-full rounded-md border border-slate-300 px-2 py-1 text-xs"
+                                       placeholder="Search name or number…"
+                                       @bind="scopeEmployeeSearch" @bind:event="oninput" />
+                            </div>
+                            <div class="max-h-48 overflow-y-auto p-1.5 space-y-0.5">
+                                @foreach (var e in FilteredScopeEmployees)
+                                {
+                                    <label class="flex items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                        <input type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                               checked="@scopeIndividualIds.Contains(e.IndividualId)"
+                                               @onchange="ev => ToggleEmployee(e.IndividualId, (bool?)ev.Value == true)" />
+                                        <span class="truncate">
+                                            @e.EmployeeName
+                                            <span class="text-[10px] text-slate-400">· @e.EmployeeNumber</span>
+                                        </span>
+                                    </label>
+                                }
+                                @if (!FilteredScopeEmployees.Any())
+                                {
+                                    <div class="px-1 py-2 text-[11px] text-slate-400">No employees match the current filters.</div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500">
+                        Selection is combined (union): everyone in a selected department, selected team (including its sub-teams), or individually checked employee is included. Select Entire organisation above to calculate everyone.
+                    </p>
+                }
+            }
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700" @onclick="() => showCalculateModal = false">Cancel</button>
+                <button type="button" class="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                        disabled="@isQueueingCalculation" @onclick="ConfirmQueueCalculationAsync">
+                    @(isQueueingCalculation ? "Queueing period evaluation…" : "Evaluate Period in Background")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 <!-- MODAL 3: ITEMIZED EMPLOYEE LINES DRILLDOWN -->
 @if (activeInspectionEmployee != null)
 {
@@ -1129,9 +1357,55 @@
     </div>
 }
 
+@if (correctionEmployee is not null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true">
+        <div class="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3">
+            <div><h2 class="text-base font-bold text-slate-900">Payroll deduction correction</h2><p class="text-xs text-slate-500">@correctionEmployee.EmployeeName · @correctionLineName</p></div>
+            @if (correctionLine is not null)
+            {
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"><div class="grid grid-cols-2 gap-2"><div><span class="text-slate-500">Deduction type</span><div class="font-semibold">@DeductionCategory(correctionLine)</div></div><div><span class="text-slate-500">Calculated amount</span><div class="font-semibold">@correctionLine.CalculatedAmount.ToString("N2") MVR</div></div><div><span class="text-slate-500">Rate / units</span><div>@correctionLine.Rate.ToString("N2") × @correctionLine.Units.ToString("N2")</div></div><div><span class="text-slate-500">Component</span><div class="font-mono">@correctionLine.ComponentCode</div></div></div><div class="mt-2 border-t border-slate-200 pt-2"><span class="text-slate-500">Source detail</span><div class="break-words">@(correctionLine.SourceReference ?? "No source reference recorded")</div></div></div>
+            }
+            <label class="block text-xs font-medium text-slate-700">Correction type<select class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" @bind="correctionIsAddition"><option value="true">Reduce the deduction (addition)</option><option value="false">Add a further deduction</option></select></label>
+            <label class="block text-xs font-medium text-slate-700">Amount<input class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" type="number" min="0.01" step="0.01" @bind="correctionAmount" /></label>
+            <label class="block text-xs font-medium text-slate-700">Reason<textarea class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" @bind="correctionReason" placeholder="Reason for the correction"></textarea></label>
+            <p class="text-[11px] text-amber-700">Saving creates an auditable payroll adjustment. Recalculate the run before finalising.</p>
+            <div class="flex justify-end gap-2"><button type="button" class="app-button app-button-secondary app-button-sm" @onclick="CloseCorrection">Cancel</button><button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveDeductionCorrectionAsync">Save correction</button></div>
+        </div>
+    </div>
+}
+
+@if (showAllowancePicker)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true">
+        <div class="w-full max-w-2xl rounded-xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+                <div><h3 class="text-sm font-bold text-slate-900">Select @(allowancePickerKind == "positions" ? "Positions" : "Leave Types")</h3><p class="text-xs text-slate-500">Search and select one or more items.</p></div>
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => showAllowancePicker = false">Close</button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="grid gap-2 sm:grid-cols-2"><input class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Search…" @bind="allowancePickerSearch" @bind:event="oninput" />
+                    @if (allowancePickerKind == "positions") { <select class="rounded-lg border border-slate-300 px-3 py-2 text-sm" @bind="allowanceFrameworkFilter"><option value="">All frameworks</option>@foreach (var framework in PositionFrameworks) { <option value="@framework">@framework</option> }</select> }
+                </div>
+                <div class="max-h-80 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+                    @foreach (var option in FilteredAllowancePickerOptions)
+                    {
+                        <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-50">
+                            <input type="checkbox" checked="@IsAllowancePickerSelected(option)" @onchange="e => ToggleAllowancePicker(option, (bool?)e.Value == true)" />
+                            <span class="min-w-0 flex-1 text-sm font-medium text-slate-800">@option.Name</span><span class="text-xs text-slate-500">@option.Code</span>
+                        </label>
+                    }
+                    @if (!FilteredAllowancePickerOptions.Any()) { <div class="p-4 text-center text-sm text-slate-500">No matching items.</div> }
+                </div>
+            </div>
+            <div class="flex justify-end border-t border-slate-200 px-5 py-3"><button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => showAllowancePicker = false">Done</button></div>
+        </div>
+    </div>
+}
+
 @code {
     private bool isFullWidth = false;
-    private string activeTab = "runs";
+    private string activeTab = "configuration";
 
     private List<PayrollPeriodRow> periods = new();
     private PayrollPeriodRow? selectedPeriod;
@@ -1162,6 +1436,12 @@
     private bool showCreateRunModal = false;
     private bool showEditPeriodModal = false;
     private PayrollEmployeeRow? activeInspectionEmployee;
+    private PayrollEmployeeRow? correctionEmployee;
+    private PayrollLineItemRow? correctionLine;
+    private string correctionLineName = "";
+    private decimal correctionAmount;
+    private bool correctionIsAddition = true;
+    private string correctionReason = "";
 
     private PayrollConfigurationDto? payrollConfig;
     private string configEmploymentSector = "CivilService";
@@ -1173,12 +1453,39 @@
     private decimal configHolidayOvertimeMultiplier = 1.50m;
     private decimal configOvertimeHourlyDivisor = 180m;
     private bool configAllowancesPensionable = false;
+    private List<string> configPensionablePayComponents = ["BasicSalary"];
     private bool configPensionMaldiviansOnly = true;
     private int configPensionMinAge = 16;
     private int configPensionMaxAge = 65;
     private decimal configMinimumWage = 7000m;
     private decimal configMaxDeductionPct = 40m;
     private decimal configRamadanAllowance = 3000m;
+    private decimal configGratuityDaysPerYear = 0m;
+    private bool configDeductAttendanceAllowanceOnLeave;
+    private string configAttendanceAllowancePositionIds = "";
+    private string configAttendanceAllowanceLeaveTypeCodes = "";
+    private string configAttendanceAllowanceTypeNames = "Attendance Allowance";
+    private bool configDeductServiceAllowanceOnSickLeave;
+    private string configServiceAllowanceLeaveTypeCodes = "SICK";
+    private string configServiceAllowanceTypeNames = "Service Allowance";
+    private bool showAllowancePicker;
+    private string allowancePickerKind = "positions";
+    private string allowancePickerSearch = "";
+    private string allowanceFrameworkFilter = "";
+    private static IReadOnlyList<(string Code, string Name)> PensionablePayComponentOptions { get; } =
+        [("BasicSalary", "Basic Salary"), ("JobAllowance", "Job Allowance"), ("Step", "Step")];
+    private bool IsPensionablePayComponentSelected(string code) =>
+        configPensionablePayComponents.Contains(code, StringComparer.OrdinalIgnoreCase);
+    private void TogglePensionablePayComponent(string code)
+    {
+        if (IsPensionablePayComponentSelected(code))
+        {
+            if (configPensionablePayComponents.Count > 1)
+                configPensionablePayComponents.RemoveAll(value => string.Equals(value, code, StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+        configPensionablePayComponents.Add(code);
+    }
     private string configUnpaidLeaveDivisorMode = "CalendarDays";
     private bool configRequireBankAccount = true;
     private string configDefaultCurrency = "MVR";
@@ -1226,12 +1533,153 @@
     private int newRunType = 1;
     private string newRunTitle = "";
 
+    private bool showCalculateModal;
+    private bool isLoadingScopeOptions;
+    private bool isQueueingCalculation;
+    private bool scopeAllOrganisation = true;
+    private string scopeEmployeeSearch = "";
+    private PayrollRunScopeOptions? scopeOptions;
+    private readonly HashSet<int> scopeDepartmentIds = new();
+    private readonly HashSet<int> scopeTeamIds = new();
+    private readonly HashSet<int> scopeIndividualIds = new();
+
+    private List<PayrollOrganisationOption> organisationOptions = new();
+    private int selectedOrganisationId;
+    private bool isLoadingOrganisations;
+
+    private string SelectedOrganisationName =>
+        organisationOptions.FirstOrDefault(o => o.OrganisationId == selectedOrganisationId)?.OrganisationName
+        ?? "Selected organisation";
+
+    private IEnumerable<PayrollScopeEmployeeOption> FilteredScopeEmployees
+    {
+        get
+        {
+            if (scopeOptions == null) return Enumerable.Empty<PayrollScopeEmployeeOption>();
+            IEnumerable<PayrollScopeEmployeeOption> query = scopeOptions.Employees;
+            if (scopeDepartmentIds.Count > 0 || scopeTeamIds.Count > 0)
+            {
+                query = query.Where(e =>
+                    scopeDepartmentIds.Contains(e.OrganisationStructureId) ||
+                    e.TeamIds.Any(scopeTeamIds.Contains));
+            }
+            if (!string.IsNullOrWhiteSpace(scopeEmployeeSearch))
+            {
+                var term = scopeEmployeeSearch.Trim();
+                query = query.Where(e =>
+                    e.EmployeeName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    e.EmployeeNumber.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            return query.OrderBy(e => e.EmployeeName);
+        }
+    }
+
+    private IEnumerable<PayrollLookupOption> FilteredAllowancePickerOptions
+    {
+        get
+        {
+            var options = (allowancePickerKind == "positions" ? payrollConfig?.AttendanceAllowancePositionOptions : payrollConfig?.LeaveTypeOptions) ?? [];
+            return options.Where(x => string.IsNullOrWhiteSpace(allowancePickerSearch) || x.Name.Contains(allowancePickerSearch, StringComparison.OrdinalIgnoreCase) || x.Code.Contains(allowancePickerSearch, StringComparison.OrdinalIgnoreCase))
+                .Where(x => allowancePickerKind != "positions" || string.IsNullOrWhiteSpace(allowanceFrameworkFilter) || string.Equals(x.Group, allowanceFrameworkFilter, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(IsAllowancePickerSelected).ThenBy(x => x.Name);
+        }
+    }
+    private IEnumerable<string> PositionFrameworks => (payrollConfig?.AttendanceAllowancePositionOptions ?? []).Select(x => x.Group).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x);
+    private int SelectedAttendancePositionCount => SplitIds(configAttendanceAllowancePositionIds).Count;
+    private int SelectedAttendanceLeaveCount => SplitCodes(configAttendanceAllowanceLeaveTypeCodes).Count;
+    private void OpenAttendancePositionPicker() { allowancePickerKind = "positions"; allowancePickerSearch = ""; allowanceFrameworkFilter = ""; showAllowancePicker = true; }
+    private void OpenAttendanceLeavePicker() { allowancePickerKind = "leaveTypes"; allowancePickerSearch = ""; showAllowancePicker = true; }
+    private bool IsAllowancePickerSelected(PayrollLookupOption option) => allowancePickerKind == "positions"
+        ? SplitIds(configAttendanceAllowancePositionIds).Contains(option.Id)
+        : SplitCodes(configAttendanceAllowanceLeaveTypeCodes).Contains(option.Code, StringComparer.OrdinalIgnoreCase);
+    private void ToggleAllowancePicker(PayrollLookupOption option, bool selected)
+    {
+        if (allowancePickerKind == "positions")
+        {
+            var ids = SplitIds(configAttendanceAllowancePositionIds); if (selected) ids.Add(option.Id); else ids.Remove(option.Id);
+            configAttendanceAllowancePositionIds = string.Join(", ", ids.OrderBy(x => x));
+        }
+        else
+        {
+            var codes = SplitCodes(configAttendanceAllowanceLeaveTypeCodes); if (selected) codes.Add(option.Code); else codes.RemoveAll(x => string.Equals(x, option.Code, StringComparison.OrdinalIgnoreCase));
+            configAttendanceAllowanceLeaveTypeCodes = string.Join(", ", codes.OrderBy(x => x));
+        }
+    }
+    private static List<int> SplitIds(string? value) => (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(x => int.TryParse(x, out var id) ? id : 0).Where(x => x > 0).Distinct().ToList();
+    private static List<string> SplitCodes(string? value) => (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
     private decimal TotalGross => runs.Sum(r => r.TotalGrossEarnings);
     private decimal TotalDeductions => runs.Sum(r => r.TotalDeductions);
     private decimal TotalNet => runs.Sum(r => r.TotalNetPayable);
+    private static decimal PositionAllowanceAmount(PayrollEmployeeRow employee) => employee.Lines
+        .Where(line => line.ComponentName.Contains("Position Allowance", StringComparison.OrdinalIgnoreCase)).Sum(line => line.CalculatedAmount);
+    private static decimal AttendanceAllowanceAmount(PayrollEmployeeRow employee) => employee.Lines
+        .Where(line => line.ComponentName.Contains("Attendance Allowance", StringComparison.OrdinalIgnoreCase)).Sum(line => line.CalculatedAmount);
+    private static decimal ApprovedOvertimeAmount(PayrollEmployeeRow employee) => employee.Lines
+        .Where(line => string.Equals(line.ComponentCode, "OVERTIME", StringComparison.OrdinalIgnoreCase)).Sum(line => line.CalculatedAmount);
+    private static decimal OtherAllowanceAmount(PayrollEmployeeRow employee) => employee.Lines
+        .Where(line => line.ComponentCode.StartsWith("ALLW_", StringComparison.OrdinalIgnoreCase) &&
+                       !line.ComponentName.Contains("Position Allowance", StringComparison.OrdinalIgnoreCase) &&
+                       !line.ComponentName.Contains("Attendance Allowance", StringComparison.OrdinalIgnoreCase))
+        .Sum(line => line.CalculatedAmount);
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadOrganisationOptionsAsync();
+        await RefreshAllAsync();
+    }
+
+    private async Task LoadOrganisationOptionsAsync()
+    {
+        isLoadingOrganisations = true;
+        try
+        {
+            organisationOptions = await Payroll.GetOrganisationOptionsAsync();
+            if (selectedOrganisationId <= 0 ||
+                organisationOptions.All(o => o.OrganisationId != selectedOrganisationId))
+            {
+                selectedOrganisationId = organisationOptions.FirstOrDefault()?.OrganisationId ?? 0;
+            }
+            PayrollOrganisation.Select(selectedOrganisationId > 0 ? selectedOrganisationId : null);
+        }
+        catch (Exception ex)
+        {
+            organisationOptions = new();
+            selectedOrganisationId = 0;
+            PayrollOrganisation.Select(null);
+            Toasts.Error($"Could not load payroll organisations: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingOrganisations = false;
+        }
+    }
+
+    private async Task OnOrganisationChangedAsync(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var organisationId) || organisationId <= 0)
+            return;
+
+        selectedOrganisationId = organisationId;
+        PayrollOrganisation.Select(organisationId);
+
+        // Everything on the page is organisation-scoped, so clear the current
+        // period/run selection before loading the new organisation's payroll.
+        selectedPeriod = null;
+        selectedRun = null;
+        periods = new();
+        runs = new();
+        exceptions = new();
+        employees = new();
+        currentProgress = null;
+        payrollConfig = null;
+        scopeOptions = null;
+        scopeDepartmentIds.Clear();
+        scopeTeamIds.Clear();
+        scopeIndividualIds.Clear();
+        scopeAllOrganisation = true;
+        newRunPeriodId = 0;
+
         await RefreshAllAsync();
     }
 
@@ -1255,12 +1703,21 @@
                     configHolidayOvertimeMultiplier = payrollConfig.HolidayOvertimeMultiplier;
                     configOvertimeHourlyDivisor = payrollConfig.OvertimeHourlyDivisor;
                     configAllowancesPensionable = payrollConfig.AllowancesArePensionable;
+                    configPensionablePayComponents = payrollConfig.PensionablePayComponents?.ToList() ?? ["BasicSalary"];
                     configPensionMaldiviansOnly = payrollConfig.PensionMaldiviansOnly;
                     configPensionMinAge = payrollConfig.PensionMinAge;
                     configPensionMaxAge = payrollConfig.PensionMaxAge;
                     configMinimumWage = payrollConfig.MinimumWageMonthly;
                     configMaxDeductionPct = payrollConfig.MaxDeductionPercentage;
                     configRamadanAllowance = payrollConfig.RamadanAllowanceAmount;
+                    configGratuityDaysPerYear = payrollConfig.GratuityDaysPerYear;
+                    configDeductAttendanceAllowanceOnLeave = payrollConfig.DeductAttendanceAllowanceOnLeave;
+                    configAttendanceAllowancePositionIds = payrollConfig.AttendanceAllowancePositionIds;
+                    configAttendanceAllowanceLeaveTypeCodes = payrollConfig.AttendanceAllowanceLeaveTypeCodes;
+                    configAttendanceAllowanceTypeNames = payrollConfig.AttendanceAllowanceTypeNames;
+                    configDeductServiceAllowanceOnSickLeave = payrollConfig.DeductServiceAllowanceOnSickLeave;
+                    configServiceAllowanceLeaveTypeCodes = payrollConfig.ServiceAllowanceLeaveTypeCodes;
+                    configServiceAllowanceTypeNames = payrollConfig.ServiceAllowanceTypeNames;
                     configUnpaidLeaveDivisorMode = payrollConfig.UnpaidLeaveDivisorMode;
                     configRequireBankAccount = payrollConfig.RequireBankAccountForPayment;
                     configDefaultCurrency = payrollConfig.DefaultCurrencyCode;
@@ -1347,15 +1804,74 @@
         }, token);
     }
 
-    private async Task QueueCalculationAsync()
+    private async Task OpenCalculateModalAsync()
     {
         if (selectedRun == null) return;
+        showCalculateModal = true;
+        if (scopeOptions != null || isLoadingScopeOptions) return;
+
+        isLoadingScopeOptions = true;
         try
         {
-            var res = await Payroll.QueueCalculationAsync(selectedRun.PayrollRunId);
+            scopeOptions = await Payroll.GetRunScopeOptionsAsync();
+        }
+        catch (Exception ex)
+        {
+            scopeOptions = null;
+            Toasts.Error($"Could not load payroll selection options: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingScopeOptions = false;
+        }
+    }
+
+    private void ToggleDepartment(int organisationStructureId, bool selected)
+    {
+        if (selected) scopeDepartmentIds.Add(organisationStructureId);
+        else scopeDepartmentIds.Remove(organisationStructureId);
+    }
+
+    private void ToggleTeam(int teamId, bool selected)
+    {
+        if (selected) scopeTeamIds.Add(teamId);
+        else scopeTeamIds.Remove(teamId);
+    }
+
+    private void ToggleEmployee(int individualId, bool selected)
+    {
+        if (selected) scopeIndividualIds.Add(individualId);
+        else scopeIndividualIds.Remove(individualId);
+    }
+
+    private async Task ConfirmQueueCalculationAsync()
+    {
+        if (selectedRun == null) return;
+
+        PayrollRunScope? scope = null;
+        if (!scopeAllOrganisation)
+        {
+            if (scopeDepartmentIds.Count == 0 && scopeTeamIds.Count == 0 && scopeIndividualIds.Count == 0)
+            {
+                Toasts.Error("Select at least one department, team or employee, or choose the entire organisation.");
+                return;
+            }
+
+            scope = new PayrollRunScope(
+                DepartmentStructureIds: scopeDepartmentIds.Count > 0 ? scopeDepartmentIds.ToArray() : null,
+                TeamIds: scopeTeamIds.Count > 0 ? scopeTeamIds.ToArray() : null,
+                IndividualIds: scopeIndividualIds.Count > 0 ? scopeIndividualIds.ToArray() : null,
+                JobIds: null);
+        }
+
+        isQueueingCalculation = true;
+        try
+        {
+            var res = await Payroll.QueueCalculationAsync(selectedRun.PayrollRunId, scope);
             if (res.Success)
             {
                 Toasts.Success(res.Message);
+                showCalculateModal = false;
                 await RefreshAllAsync();
                 StartProgressPolling();
             }
@@ -1367,6 +1883,10 @@
         catch (Exception ex)
         {
             Toasts.Error($"Queue calculation failed: {ex.Message}");
+        }
+        finally
+        {
+            isQueueingCalculation = false;
         }
     }
 
@@ -1463,6 +1983,64 @@
         activeTab = "employees";
         if (selectedRun == null) return;
         employees = await Payroll.GetEmployeesAsync(selectedRun.PayrollRunId, 1, 100, employeeSearchTerm);
+    }
+
+    private async Task LoadDeductionsAsync()
+    {
+        activeTab = "deductions";
+        if (selectedRun == null) return;
+        employees = await Payroll.GetEmployeesAsync(selectedRun.PayrollRunId, 1, 250);
+    }
+
+    private static bool IsEmployeeDeduction(PayrollLineItemRow line)
+    {
+        var type = (SalaryComponentType)line.ComponentType;
+        return type is >= SalaryComponentType.EmployeePension and <= SalaryComponentType.OtherDeduction
+            || type is SalaryComponentType.AttendanceLatenessDeduction or SalaryComponentType.AttendanceAbsenceDeduction;
+    }
+
+    private static string DeductionCategory(PayrollLineItemRow line) =>
+        line.ComponentCode.Contains("LATE", StringComparison.OrdinalIgnoreCase) ? "Late fine" :
+        line.ComponentCode.Contains("LEAVE", StringComparison.OrdinalIgnoreCase) || line.ComponentName.Contains("Leave", StringComparison.OrdinalIgnoreCase) ? "Leave deduction" :
+        line.ComponentCode.Contains("ABSENCE", StringComparison.OrdinalIgnoreCase) || line.ComponentCode.Contains("PARTIAL", StringComparison.OrdinalIgnoreCase) ? "Absent fine" :
+        line.ComponentName;
+    private decimal LateFineTotal => employees.SelectMany(e => e.Lines).Where(l => IsEmployeeDeduction(l) && l.ComponentCode.Contains("LATE", StringComparison.OrdinalIgnoreCase)).Sum(l => l.CalculatedAmount);
+    private decimal AbsentFineTotal => employees.SelectMany(e => e.Lines).Where(l => IsEmployeeDeduction(l) && (l.ComponentCode.Contains("ABSENCE", StringComparison.OrdinalIgnoreCase) || l.ComponentCode.Contains("PARTIAL", StringComparison.OrdinalIgnoreCase))).Sum(l => l.CalculatedAmount);
+    private decimal LeaveDeductionTotal => employees.SelectMany(e => e.Lines).Where(l => IsEmployeeDeduction(l) && (l.ComponentCode.Contains("LEAVE", StringComparison.OrdinalIgnoreCase) || l.ComponentName.Contains("Leave", StringComparison.OrdinalIgnoreCase))).Sum(l => l.CalculatedAmount);
+
+    private void OpenDeductionCorrection(PayrollEmployeeRow employee, PayrollLineItemRow line)
+    {
+        correctionEmployee = employee;
+        correctionLine = line;
+        correctionLineName = line.ComponentName;
+        correctionAmount = line.CalculatedAmount;
+        correctionIsAddition = true;
+        correctionReason = $"Correction for {line.ComponentCode}: ";
+    }
+
+    private void CloseCorrection() { correctionEmployee = null; correctionLine = null; }
+
+    private async Task SaveDeductionCorrectionAsync()
+    {
+        if (selectedRun is null || correctionEmployee is null || correctionAmount <= 0 || string.IsNullOrWhiteSpace(correctionReason))
+        {
+            Toasts.Error("Enter a positive correction amount and reason.");
+            return;
+        }
+        try
+        {
+            var result = await Payroll.AddAdjustmentAsync(new PayrollAdjustmentInput(
+                selectedRun.PayrollRunId,
+                correctionEmployee.JobId,
+                correctionIsAddition ? "DED_CORRECTION_CREDIT" : "DED_CORRECTION_DEBIT",
+                correctionReason.Trim(),
+                correctionAmount,
+                correctionIsAddition));
+            if (!result.Success) { Toasts.Error(result.Message); return; }
+            Toasts.Success(result.Message);
+            CloseCorrection();
+        }
+        catch (Exception ex) { Toasts.Error($"Could not save deduction correction: {ex.Message}"); }
     }
 
     private void OpenBreakdownModal(PayrollEmployeeRow emp)
@@ -1579,6 +2157,7 @@
                 configHolidayOvertimeMultiplier,
                 configOvertimeHourlyDivisor,
                 configAllowancesPensionable,
+                configPensionablePayComponents,
                 configPensionMaldiviansOnly,
                 configPensionMinAge,
                 configPensionMaxAge,
@@ -1591,7 +2170,15 @@
                 configTaxBrackets.Select(b => new PayrollTaxBracketDto(b.MinAmount, b.MaxAmount, b.RatePercentage)).ToList(),
                 configEmploymentSector,
                 configMinimumWageMaldiviansOnly,
-                configEmployeeTaxProfiles
+                configEmployeeTaxProfiles,
+                configGratuityDaysPerYear,
+                configDeductAttendanceAllowanceOnLeave,
+                configAttendanceAllowancePositionIds,
+                configAttendanceAllowanceLeaveTypeCodes,
+                configAttendanceAllowanceTypeNames,
+                configDeductServiceAllowanceOnSickLeave,
+                configServiceAllowanceLeaveTypeCodes,
+                configServiceAllowanceTypeNames
             );
             var res = await Payroll.SaveConfigurationAsync(input);
             if (res.Success)

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using HRM.Application.Features.Payroll;
 using HRM.Models;
 using HRM.Models.Payroll;
+using HRM.Services.Calendar.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -17,23 +18,34 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
 {
     private readonly IDbContextFactory<HrmTeContext> _factory;
     private readonly ILogger<PayrollSnapshotService> _logger;
+    private readonly IOrganisationCalendarResolver _calendarResolver;
 
     public PayrollSnapshotService(IDbContextFactory<HrmTeContext> factory, ILogger<PayrollSnapshotService> logger)
+        : this(factory, logger, new HRM.Services.Calendar.OrganisationCalendarResolver(factory))
+    {
+    }
+
+    public PayrollSnapshotService(
+        IDbContextFactory<HrmTeContext> factory,
+        ILogger<PayrollSnapshotService> logger,
+        IOrganisationCalendarResolver calendarResolver)
     {
         _factory = factory;
         _logger = logger;
+        _calendarResolver = calendarResolver;
     }
 
     public async Task<List<EmployeePayrollInputItem>> CreateOrGetRunSnapshotsAsync(
-        int organisationId, int payrollRunId, DateOnly periodStart, DateOnly periodEnd)
+        int organisationId, int payrollRunId, DateOnly periodStart, DateOnly periodEnd, PayrollRunScope? scope = null)
     {
         await using var db = await _factory.CreateDbContextAsync();
         var currentRun = await db.PayrollRuns.Include(r => r.PayrollPeriod)
             .SingleOrDefaultAsync(r => r.PayrollRunId == payrollRunId && r.OrganisationId == organisationId)
             ?? throw new InvalidOperationException("Payroll run not found in this organisation.");
-        if (currentRun.RunType != PayrollRunType.RegularMonthly)
-            throw new InvalidOperationException("Supplementary, arrears and final-settlement runs need incremental earnings and same-month tax aggregation; automatic full monthly calculation is not supported for these run types.");
-        if (await db.PayrollRuns.AnyAsync(r => r.OrganisationId == organisationId && r.PayrollRunId != payrollRunId &&
+        // Supplementary, off-cycle, arrears and final-settlement runs are incremental: they pay only
+        // the explicitly supplied adjustments/benefits and never a second full monthly salary.
+        bool incremental = currentRun.RunType != PayrollRunType.RegularMonthly;
+        if (!incremental && await db.PayrollRuns.AnyAsync(r => r.OrganisationId == organisationId && r.PayrollRunId != payrollRunId &&
             r.PayrollPeriod!.PeriodYear == periodStart.Year && r.PayrollPeriod.PeriodMonth == periodStart.Month &&
             r.Status >= PayrollRunStatus.Finalised && r.Status <= PayrollRunStatus.Closed))
             throw new InvalidOperationException("A finalised payroll already exists for this month. Do not pay the full monthly salary again.");
@@ -73,6 +85,77 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                         (!j.TerminatedDate.HasValue || j.TerminatedDate.Value >= periodStartDt))
             .ToListAsync();
 
+        // Incremental runs (e.g. FinalSettlement) may pay former staff who are no longer active.
+        // They are included only when explicitly attached to this run through a payroll adjustment.
+        if (incremental)
+        {
+            var referencedJobIds = await db.PayrollAdjustments
+                .AsNoTracking()
+                .Where(a => a.OrganisationId == organisationId && a.PayrollRunId == payrollRunId)
+                .Select(a => a.JobId)
+                .Distinct()
+                .ToListAsync();
+            var missingReferencedJobIds = referencedJobIds
+                .Except(allJobs.Select(j => j.JobId))
+                .ToList();
+            if (missingReferencedJobIds.Count > 0)
+            {
+                var referencedJobs = await db.Jobs
+                    .AsNoTracking()
+                    .Include(j => j.Individual)
+                    .ThenInclude(i => i!.Country)
+                    .Where(j => j.OrganisationID == organisationId &&
+                                missingReferencedJobIds.Contains(j.JobId) &&
+                                j.JoinedDate <= periodEndDt)
+                    .ToListAsync();
+                allJobs.AddRange(referencedJobs);
+            }
+        }
+
+        // Optional scope: union of selected departments, teams, individuals and jobs.
+        if (scope is not null && !scope.IsEmpty)
+        {
+            var scopedTeamIds = scope.TeamIds?.ToHashSet() ?? [];
+            if (scopedTeamIds.Count > 0)
+            {
+                var teamHierarchy = await db.Teams.AsNoTracking()
+                    .Where(t => t.OrganisationId == organisationId)
+                    .Select(t => new { t.TeamId, t.ParentTeamId }).ToListAsync();
+                var changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    foreach (var child in teamHierarchy.Where(t => t.ParentTeamId.HasValue && scopedTeamIds.Contains(t.ParentTeamId.Value)))
+                        changed |= scopedTeamIds.Add(child.TeamId);
+                }
+            }
+
+            var teamIndividualIds = scopedTeamIds.Count > 0
+                ? (await db.TeamStaffs
+                        .AsNoTracking()
+                        .Where(ts => scopedTeamIds.Contains(ts.TeamId) &&
+                                     ts.Team.OrganisationId == organisationId &&
+                                     ts.IsValid &&
+                                     ts.StartDate <= periodEndDt &&
+                                     (!ts.EndDate.HasValue || ts.EndDate.Value >= periodStartDt))
+                        .Select(ts => ts.StaffId)
+                        .Distinct()
+                        .ToListAsync())
+                    .ToHashSet()
+                : [];
+
+            var scopeDepartmentIds = scope.DepartmentStructureIds?.ToHashSet() ?? [];
+            var scopeIndividualIds = scope.IndividualIds?.ToHashSet() ?? [];
+            var scopeJobIds = scope.JobIds?.ToHashSet() ?? [];
+
+            allJobs = allJobs
+                .Where(j => scopeDepartmentIds.Contains(j.OrganisationStructureId) ||
+                            scopeIndividualIds.Contains(j.IndividualID) ||
+                            scopeJobIds.Contains(j.JobId) ||
+                            teamIndividualIds.Contains(j.IndividualID))
+                .ToList();
+        }
+
         // Ensure 1 active job per individual (pick the most recently joined/updated job)
         var jobs = allJobs
             .GroupBy(j => j.IndividualID)
@@ -81,6 +164,10 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
 
         var jobIds = jobs.Select(j => j.JobId).ToList();
         var individualIds = jobs.Select(j => j.IndividualID).Distinct().ToList();
+        var employeeNumbers = await db.Staffs.AsNoTracking()
+            .Where(s => individualIds.Contains(s.IndividualId))
+            .Select(s => new { s.IndividualId, s.EmployeeNumber })
+            .ToDictionaryAsync(s => s.IndividualId, s => s.EmployeeNumber);
         var identityCards = await db.Idcards.AsNoTracking().Where(c => individualIds.Contains(c.BusinessEntityId))
             .OrderByDescending(c => c.ExpiryDate).ThenByDescending(c => c.IdcardId).ToListAsync();
         var passports = await db.Passports.AsNoTracking().Where(c => individualIds.Contains(c.BusinessEntityId))
@@ -124,6 +211,15 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
             .ToDictionaryAsync(t => t.Id, t => t.Name);
 
         var statutoryPolicy = await PayrollStatutoryPolicyLoader.LoadAsync(db, organisationId, periodEnd);
+        var leaveAllowanceCodes = (statutoryPolicy.AttendanceAllowanceLeaveTypeCodes ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var attendanceAllowancePositionIds = (statutoryPolicy.AttendanceAllowancePositionIds ?? []).ToHashSet();
+        var attendanceAllowanceNames = (statutoryPolicy.AttendanceAllowanceTypeNames ?? ["Attendance Allowance"])
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray();
+        var serviceAllowanceCodes = (statutoryPolicy.ServiceAllowanceLeaveTypeCodes ?? ["SICK"])
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var serviceAllowanceNames = (statutoryPolicy.ServiceAllowanceTypeNames ?? ["Service Allowance"])
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray();
         var previousEmployees = await db.PayrollEmployees.AsNoTracking()
             .Include(e => e.Lines).Include(e => e.PayrollRun).ThenInclude(r => r!.PayrollPeriod)
             .Where(e => e.PayrollRun!.OrganisationId == organisationId &&
@@ -175,11 +271,12 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 .ToListAsync()
             : [];
 
-        // 6. Unpaid Leave
+        // 6. Approved leave. Basic-salary deductions are limited below to unpaid or partially paid leave,
+        // while the attendance/service-allowance policy can also apply to configured paid leave types.
         var leaves = await db.Leaves
             .AsNoTracking()
             .Include(l => l.LeaveType)
-            .Where(l => jobIds.Contains(l.JobId) && l.LeaveStateId == 4 && l.FromDate <= periodEndDt && l.ToDate >= periodStartDt && (!l.LeaveType.IncludePay || (l.LeaveType.PayPercentage.HasValue && l.LeaveType.PayPercentage < 100)))
+            .Where(l => jobIds.Contains(l.JobId) && l.LeaveStateId == 4 && l.FromDate <= periodEndDt && l.ToDate >= periodStartDt)
             .ToListAsync();
 
         // 7. Deductions
@@ -234,12 +331,12 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
         {
             var individual = job.Individual;
             string employeeName = individual != null ? $"{individual.FirstNameEnglish} {individual.LastNameEnglish}".Trim() : $"Staff #{job.IndividualID}";
-            string employeeNumber = $"EMP-{job.IndividualID}";
+            string employeeNumber = employeeNumbers.GetValueOrDefault(job.IndividualID) ?? $"EMP-{job.IndividualID}";
 
             var employeeCompensations = compensations.Where(c => c.JobId == job.JobId).OrderByDescending(c => c.EffectiveFrom).ToList();
             var comp = employeeCompensations.FirstOrDefault();
             var validationErrors = new List<string>();
-            if (employeeCompensations.Count > 1 || (comp != null && comp.EffectiveFrom > periodStart && job.JoinedDate < comp.EffectiveFrom.ToDateTime(TimeOnly.MinValue)))
+            if (!incremental && (employeeCompensations.Count > 1 || (comp != null && comp.EffectiveFrom > periodStart && job.JoinedDate < comp.EffectiveFrom.ToDateTime(TimeOnly.MinValue))))
                 validationErrors.Add("Compensation changes within the period require salary segment calculation; review before payroll.");
             var taxProfiles = statutoryPolicy.EmployeeTaxProfiles?.Where(p => p.IndividualId == job.IndividualID &&
                 p.EffectiveFrom <= periodEnd && (!p.EffectiveTo.HasValue || p.EffectiveTo >= periodEnd)).ToList() ?? [];
@@ -260,8 +357,9 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
             var jp = jobPositions.FirstOrDefault(p => p.JobId == job.JobId);
             primaryBankAccounts.TryGetValue(job.IndividualID, out var primaryBankAccount);
 
-            decimal basicSalary = comp?.BasicSalary ?? step?.BasicSalarySnapshot ?? job.BasicSalary ?? 0m;
-            if (basicSalary <= 0m)
+            decimal contractualBasic = comp?.BasicSalary ?? step?.BasicSalarySnapshot ?? job.BasicSalary ?? 0m;
+            decimal basicSalary = incremental ? 0m : contractualBasic;
+            if (!incremental && basicSalary <= 0m)
             {
                 validationErrors.Add(
                     "No positive basic salary is configured for this staff member for the payroll period. " +
@@ -274,6 +372,7 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
 
             // Allowances for this employee
             var empAllowances = new List<InputAllowanceItem>();
+            if (!incremental)
             foreach (var a in staffAllowances.Where(x => x.JobId == job.JobId))
             {
                 string name = allowanceTypes.GetValueOrDefault(a.AllowanceTypeId, "Allowance");
@@ -294,6 +393,7 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
             // OT claims (Employment Act Sec. 37-38: 1.25x normal working day, 1.50x Friday & official public holiday,
             // plus any active Independent Staff Group OvertimeRateMultiplier on the OT work date)
             var empOt = new List<InputOvertimeItem>();
+            if (!incremental)
             foreach (var ot in overtimeClaims.Where(x => x.JobId == job.JobId))
             {
                 var otDate = ot.WorkDate.Date;
@@ -327,7 +427,9 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
 
             // Leaves
             var empLeaves = new List<InputLeaveDeductionItem>();
-            foreach (var l in leaves.Where(x => x.JobId == job.JobId))
+            if (!incremental)
+            foreach (var l in leaves.Where(x => x.JobId == job.JobId &&
+                (!x.LeaveType.IncludePay || (x.LeaveType.PayPercentage.HasValue && x.LeaveType.PayPercentage < 100))))
             {
                 var from = DateOnly.FromDateTime(l.FromDate) < periodStart ? periodStart : DateOnly.FromDateTime(l.FromDate);
                 var to = DateOnly.FromDateTime(l.ToDate) > periodEnd ? periodEnd : DateOnly.FromDateTime(l.ToDate);
@@ -338,7 +440,9 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 if (to < from) continue;
                 int days = to.DayNumber - from.DayNumber + 1;
 
-                decimal payRatio = l.LeaveType.PayPercentage.HasValue ? (decimal)l.LeaveType.PayPercentage.Value / 100m : 0m;
+                decimal payRatio = l.LeaveType.PayPercentage.HasValue
+                    ? (decimal)l.LeaveType.PayPercentage.Value / 100m
+                    : l.LeaveType.IncludePay ? 1m : 0m;
                 decimal deductionRate = 1.0m - payRatio;
 
                 empLeaves.Add(new InputLeaveDeductionItem(
@@ -396,6 +500,7 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
 
             // Attendance Deductions
             var empAttDeductions = new List<InputAttendanceDeductionItem>();
+            if (!incremental)
             foreach (var att in attendanceAdjustments.Where(x => x.JobId == job.JobId))
             {
                 if (att.BasicSalaryDeductionAmount > 0)
@@ -436,10 +541,85 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 att.UpdatedAtUtc = DateTime.UtcNow;
             }
 
+            // The State Pay Framework pays Attendance Allowance only for official working days.
+            // Legacy Service Allowance follows Civil Service Regulation 2014, Article 160: sick
+            // leave reduces the service allowance, but not the employee's basic salary.
+            if (!incremental &&
+                ((statutoryPolicy.DeductAttendanceAllowanceOnLeave && leaveAllowanceCodes.Count > 0) ||
+                 (statutoryPolicy.DeductServiceAllowanceOnSickLeave && serviceAllowanceCodes.Count > 0)))
+            {
+                var workdays = await _calendarResolver.ResolveRangeAsync(
+                    organisationId, periodStartDt, periodEndDt, job.IndividualID, job.JobId);
+                var attendanceWorkdaysInPeriod = workdays.Values.Count(x => x.IsWorkingDay && x.AttendanceRequired);
+
+                foreach (var leave in leaves.Where(x => x.JobId == job.JobId))
+                {
+                    var from = DateOnly.FromDateTime(leave.FromDate) < periodStart ? periodStart : DateOnly.FromDateTime(leave.FromDate);
+                    var to = DateOnly.FromDateTime(leave.ToDate) > periodEnd ? periodEnd : DateOnly.FromDateTime(leave.ToDate);
+                    if (to < from) continue;
+
+                    var calendarLeaveDays = to.DayNumber - from.DayNumber + 1;
+                    var attendanceLeaveDays = Enumerable.Range(0, calendarLeaveDays)
+                        .Select(offset => from.AddDays(offset).ToDateTime(TimeOnly.MinValue))
+                        .Count(day => workdays.TryGetValue(day, out var workday) && workday.IsWorkingDay && workday.AttendanceRequired);
+
+                    foreach (var allowance in staffAllowances.Where(x => x.JobId == job.JobId &&
+                        x.FromDate <= leave.ToDate && (!x.ToDate.HasValue || x.ToDate.Value >= leave.FromDate) &&
+                        (attendanceAllowanceNames.Any(name => allowanceTypes.GetValueOrDefault(x.AllowanceTypeId, "").Contains(name, StringComparison.OrdinalIgnoreCase)) ||
+                         serviceAllowanceNames.Any(name => allowanceTypes.GetValueOrDefault(x.AllowanceTypeId, "").Contains(name, StringComparison.OrdinalIgnoreCase)))))
+                    {
+                        var allowanceName = allowanceTypes.GetValueOrDefault(allowance.AllowanceTypeId, "");
+                        var isAttendanceAllowance = attendanceAllowanceNames.Any(name => allowanceName.Contains(name, StringComparison.OrdinalIgnoreCase));
+                        var isServiceAllowance = serviceAllowanceNames.Any(name => allowanceName.Contains(name, StringComparison.OrdinalIgnoreCase));
+                        var appliesAttendanceRule = isAttendanceAllowance && statutoryPolicy.DeductAttendanceAllowanceOnLeave &&
+                            (attendanceAllowancePositionIds.Count == 0 || attendanceAllowancePositionIds.Contains(jp?.PositionId ?? 0)) &&
+                            leaveAllowanceCodes.Contains(leave.LeaveType.Code) && attendanceLeaveDays > 0;
+                        var appliesServiceRule = isServiceAllowance && statutoryPolicy.DeductServiceAllowanceOnSickLeave &&
+                            serviceAllowanceCodes.Contains(leave.LeaveType.Code);
+                        if (!appliesAttendanceRule && !appliesServiceRule) continue;
+
+                        var dailyAmount = appliesAttendanceRule
+                            ? attendanceWorkdaysInPeriod > 0 ? allowance.Amount / attendanceWorkdaysInPeriod : 0m
+                            : allowance.Amount / 30m;
+                        var deductionDays = appliesAttendanceRule ? attendanceLeaveDays : calendarLeaveDays;
+                        var deduction = decimal.Round(dailyAmount * deductionDays, 2, MidpointRounding.AwayFromZero);
+                        if (deduction <= 0) continue;
+                        empAttDeductions.Add(new InputAttendanceDeductionItem(
+                            AttendanceAdjustmentId: 0,
+                            SourceReference: $"LeaveId:{leave.LeaveId}; AllowanceId:{allowance.Id}",
+                            WorkDate: from,
+                            DeductionType: "LeaveAttendanceAllowance",
+                            DeductibleMinutes: 0,
+                            ScheduledMinutes: 0,
+                            ActualMinutes: 0,
+                            DeductionAmount: deduction,
+                            AffectsBasicSalary: false,
+                            AffectsServiceAllowance: true,
+                            PolicyCode: appliesAttendanceRule ? "PAYROLL_ATT_ALLOW_WORKDAY" : "CSC_REG_2014_ART_160",
+                            LegalReference: appliesAttendanceRule
+                                ? "State Pay Framework attendance allowance policy"
+                                : "Maldives Civil Service Regulation 2014, Article 160"));
+                    }
+                }
+            }
+
             bool isMaldivian = individual?.Country == null ||
                 string.Equals(individual.Country.Isoalpha2Code, "MV", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(individual.Country.NameEnglish, "Maldives", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(individual.Country.NationalityEnglish, "Maldivian", StringComparison.OrdinalIgnoreCase);
+
+            // Final settlement: policy-driven service gratuity (days of basic pay per completed service year).
+            decimal gratuityAmount = 0m;
+            if (currentRun.RunType == PayrollRunType.FinalSettlement && statutoryPolicy.GratuityDaysPerYear > 0m && contractualBasic > 0m)
+            {
+                var serviceStart = DateOnly.FromDateTime(job.JoinedDate);
+                var serviceEnd = job.TerminatedDate.HasValue ? DateOnly.FromDateTime(job.TerminatedDate.Value) : periodEnd;
+                if (serviceEnd > serviceStart)
+                {
+                    decimal serviceYears = (serviceEnd.DayNumber - serviceStart.DayNumber) / 365m;
+                    gratuityAmount = decimal.Round((contractualBasic / 30m) * statutoryPolicy.GratuityDaysPerYear * serviceYears, 2, MidpointRounding.AwayFromZero);
+                }
+            }
 
             var inputItem = new EmployeePayrollInputItem(
                 JobId: job.JobId,
@@ -471,7 +651,11 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 NationalityVerified: individual?.Country != null,
                 ValidationErrors: validationErrors,
                 BankIdentityNumber: isMaldivian ? identityCards.FirstOrDefault(c => c.BusinessEntityId == job.IndividualID)?.IdcardNumber ?? "" :
-                    passports.FirstOrDefault(c => c.BusinessEntityId == job.IndividualID)?.PassportNumber ?? ""
+                    passports.FirstOrDefault(c => c.BusinessEntityId == job.IndividualID)?.PassportNumber ?? "",
+                IsIncrementalRun: incremental,
+                GratuityAmount: gratuityAmount,
+                FrameworkJobAllowance: step?.JobAllowanceSnapshot ?? 0m,
+                FrameworkStepSalary: step?.BasicSalarySnapshot ?? 0m
             );
 
             inputItems.Add(inputItem);

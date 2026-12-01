@@ -62,7 +62,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
             input.OvertimeClaims.Any(o => o.Amount < 0 || o.Minutes < 0) ||
             input.Adjustments.Any(a => a.Amount < 0) || input.Deductions.Any(d => d.DueAmount < 0))
             errors.Add("Salary, allowances, overtime and deduction amounts cannot be negative.");
-        if (input.BasicSalary == 0m && !errors.Any(e => e.Contains("basic salary", StringComparison.OrdinalIgnoreCase)))
+        if (!input.IsIncrementalRun && input.BasicSalary == 0m && !errors.Any(e => e.Contains("basic salary", StringComparison.OrdinalIgnoreCase)))
             errors.Add("No positive basic salary is configured for this staff member for the payroll period.");
 
         if (periodEnd < periodStart)
@@ -93,27 +93,31 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         }
         int workedDays = employmentEnd.DayNumber - employmentStart.DayNumber + 1;
 
-        // 1. Basic Salary
-        decimal basicSalary = input.BasicSalary;
+        // 1. Basic Salary. Incremental (supplementary / off-cycle / arrears / final-settlement)
+        // runs pay only the components supplied in the run, never a second full monthly salary.
+        decimal basicSalary = input.IsIncrementalRun ? 0m : input.BasicSalary;
         decimal proratedBasic = basicSalary;
         if (workedDays < daysInMonth && daysInMonth > 0)
         {
             proratedBasic = decimal.Round((basicSalary / daysInMonth) * workedDays, 2, MidpointRounding.AwayFromZero);
         }
 
-        lines.Add(new PayrollLineDto(
-            0,
-            0,
-            "BASIC",
-            "Basic Salary",
-            SalaryComponentType.BasicSalary,
-            basicSalary,
-            workedDays == daysInMonth ? 1.0m : (decimal)workedDays / daysInMonth,
-            proratedBasic,
-            IsTaxable: true,
-            IsPensionable: true,
-            SourceReference: $"Days: {workedDays}/{daysInMonth}"
-        ));
+        if (!input.IsIncrementalRun)
+        {
+            lines.Add(new PayrollLineDto(
+                0,
+                0,
+                "BASIC",
+                "Basic Salary",
+                SalaryComponentType.BasicSalary,
+                basicSalary,
+                workedDays == daysInMonth ? 1.0m : (decimal)workedDays / daysInMonth,
+                proratedBasic,
+                IsTaxable: true,
+                IsPensionable: true,
+                SourceReference: $"Days: {workedDays}/{daysInMonth}"
+            ));
+        }
 
         // 2. Allowances
         decimal totalAllowances = 0m;
@@ -200,8 +204,27 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
             if (isTaxableAdj) taxableAdditionAdjustments += adj.Amount;
         }
 
+        // 4a. Final-settlement benefits (non-taxable, non-pensionable terminal payments).
+        decimal gratuityAmount = input.IsIncrementalRun ? Math.Max(0m, input.GratuityAmount) : 0m;
+        decimal leaveEncashmentAmount = input.IsIncrementalRun ? Math.Max(0m, input.LeaveEncashmentAmount) : 0m;
+        if (gratuityAmount > 0)
+        {
+            lines.Add(new PayrollLineDto(
+                0, 0, "GRATUITY", "Service Gratuity",
+                SalaryComponentType.Bonus, gratuityAmount, 1.0m, gratuityAmount,
+                IsTaxable: false, IsPensionable: false, "Final settlement"));
+        }
+        if (leaveEncashmentAmount > 0)
+        {
+            lines.Add(new PayrollLineDto(
+                0, 0, "LEAVE_ENCASH", "Leave Encashment",
+                SalaryComponentType.Bonus, leaveEncashmentAmount, 1.0m, leaveEncashmentAmount,
+                IsTaxable: false, IsPensionable: false, "Final settlement"));
+        }
+
         // Gross Earnings
-        decimal grossEarnings = proratedBasic + totalAllowances + totalOvertime + totalAdditionAdjustments;
+        decimal grossEarnings = proratedBasic + totalAllowances + totalOvertime + totalAdditionAdjustments
+            + gratuityAmount + leaveEncashmentAmount;
 
         // 4b. Deductions: Attendance Lateness & Absence Deductions (Civil Service Reg Art 149 & 160)
         decimal totalAttendanceBasicDeductions = 0m;
@@ -219,6 +242,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
                     "LateArrival" => "DED_ATT_LATE",
                     "FullDayAbsence" when att.AffectsServiceAllowance => "DED_ATT_ABSENCE_SERV",
                     "FullDayAbsence_ServiceAllowance" => "DED_ATT_ABSENCE_SERV",
+                    "LeaveAttendanceAllowance" => "DED_LEAVE_ATT_ALLOW",
                     "FullDayAbsence" => "DED_ATT_ABSENCE_BASIC",
                     "PartialDayAbsence" => "DED_ATT_PARTIAL",
                     "EarlyDeparture" => "DED_ATT_EARLY",
@@ -229,6 +253,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
                 {
                     "LateArrival" => $"Late Attendance Deduction ({att.DeductibleMinutes} mins on {att.WorkDate:dd MMM})",
                     "FullDayAbsence" when att.AffectsServiceAllowance => $"Unauthorised Absence - Service Allowance ({att.WorkDate:dd MMM})",
+                    "LeaveAttendanceAllowance" => $"Attendance Allowance - Approved Leave ({att.WorkDate:dd MMM})",
                     "FullDayAbsence" => $"Unauthorised Absence - Basic Salary ({att.WorkDate:dd MMM})",
                     "PartialDayAbsence" => $"Partial-Day Absence ({att.DeductibleMinutes} mins on {att.WorkDate:dd MMM})",
                     "EarlyDeparture" => $"Early Departure ({att.DeductibleMinutes} mins on {att.WorkDate:dd MMM})",
@@ -312,7 +337,8 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
 
         // 6. Deductions: MRPS Pension (Maldives Pension Act 8/2009 & MPAO Reg 2021/R-27)
         // Mandatory for eligible Maldivian citizens within configured statutory age bounds (default 16-65).
-        bool pensionEligible = input.IsMaldivianCitizen || input.TaxContext?.Profile?.VoluntaryExpatriatePension == true;
+        bool pensionEligible = !input.IsIncrementalRun &&
+            (input.IsMaldivianCitizen || input.TaxContext?.Profile?.VoluntaryExpatriatePension == true);
         if (pensionEligible && !input.DateOfBirth.HasValue)
             errors.Add("Date of birth is required to verify MRPS age eligibility.");
         if (pensionEligible && input.DateOfBirth.HasValue)
@@ -328,7 +354,15 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         decimal adjustedBasicSalary = Math.Max(0m, proratedBasic - totalAttendanceBasicDeductions - totalUnpaidLeaveDeductions);
         if (totalAttendanceBasicDeductions + totalUnpaidLeaveDeductions > proratedBasic)
             errors.Add("Attendance and unpaid-leave deductions exceed earned basic salary.");
-        decimal pensionBase = pensionEligible ? (adjustedBasicSalary + pensionableAllowances) : 0m;
+        var pensionComponents = policy.PensionablePayComponents ?? ["BasicSalary"];
+        bool pensionIncludesBasic = pensionComponents.Contains("BasicSalary", StringComparer.OrdinalIgnoreCase);
+        bool pensionIncludesStep = pensionComponents.Contains("Step", StringComparer.OrdinalIgnoreCase);
+        bool pensionIncludesJobAllowance = pensionComponents.Contains("JobAllowance", StringComparer.OrdinalIgnoreCase);
+        // A framework step supplies the active salary rate; include it once even when both
+        // Basic Salary and Step are selected.
+        decimal frameworkSalaryBase = pensionIncludesBasic || pensionIncludesStep ? adjustedBasicSalary : 0m;
+        decimal frameworkJobAllowanceBase = pensionIncludesJobAllowance ? Math.Max(0m, input.FrameworkJobAllowance) : 0m;
+        decimal pensionBase = pensionEligible ? (frameworkSalaryBase + frameworkJobAllowanceBase + pensionableAllowances) : 0m;
         decimal employeePension = pensionEligible ? decimal.Round(pensionBase * employeePensionRate, 2, MidpointRounding.AwayFromZero) : 0m;
         decimal employerPension = pensionEligible ? decimal.Round(pensionBase * employerPensionRate, 2, MidpointRounding.AwayFromZero) : 0m;
 

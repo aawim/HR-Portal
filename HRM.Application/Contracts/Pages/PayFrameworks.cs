@@ -37,7 +37,7 @@ public sealed record JobMatrixProfile
     public string Qualifications {get;set;}="";
     public string Duties {get;set;}="";
 }
-public sealed record PositionMatrixInput(int JobMatrixId,int TitleId,int Slots,DateTime From,DateTime? To);
+public sealed record PositionMatrixInput(int JobMatrixId,int TitleId,int Slots,DateTime From,DateTime? To,int? JobMatrixStepId=null);
 public sealed record PositionPayInfo(string Currency,decimal BasicSalary,decimal JobAllowance,List<MatrixBenefitInput> Benefits)
 {
     public List<MatrixStepOption> Steps {get;init;}=[];

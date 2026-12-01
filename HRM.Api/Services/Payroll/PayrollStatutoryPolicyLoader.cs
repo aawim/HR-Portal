@@ -78,6 +78,7 @@ internal static class PayrollStatutoryPolicyLoader
                 EmployeePensionRate: eeRate,
                 EmployerPensionRate: erRate,
                 AllowancesArePensionable: stored.AllowancesArePensionable,
+                PensionablePayComponents: NormalizePensionablePayComponents(stored.PensionablePayComponents),
                 PensionMaldiviansOnly: stored.PensionMaldiviansOnly,
                 PensionMinAge: stored.PensionMinAge is >= 14 and <= 100 ? stored.PensionMinAge : 16,
                 PensionMaxAge: stored.PensionMaxAge is >= 16 and <= 120 ? stored.PensionMaxAge : 65,
@@ -93,7 +94,15 @@ internal static class PayrollStatutoryPolicyLoader
                 TaxBrackets: brackets,
                 EmploymentSector: stored.EmploymentSector,
                 MinimumWageMaldiviansOnly: stored.MinimumWageMaldiviansOnly,
-                EmployeeTaxProfiles: stored.EmployeeTaxProfiles
+                EmployeeTaxProfiles: stored.EmployeeTaxProfiles,
+                GratuityDaysPerYear: stored.GratuityDaysPerYear is >= 0 and <= 365 ? stored.GratuityDaysPerYear : 0m,
+                DeductAttendanceAllowanceOnLeave: stored.DeductAttendanceAllowanceOnLeave,
+                AttendanceAllowancePositionIds: stored.AttendanceAllowancePositionIds,
+                AttendanceAllowanceLeaveTypeCodes: stored.AttendanceAllowanceLeaveTypeCodes,
+                AttendanceAllowanceTypeNames: stored.AttendanceAllowanceTypeNames,
+                DeductServiceAllowanceOnSickLeave: stored.DeductServiceAllowanceOnSickLeave,
+                ServiceAllowanceLeaveTypeCodes: stored.ServiceAllowanceLeaveTypeCodes,
+                ServiceAllowanceTypeNames: stored.ServiceAllowanceTypeNames
             );
         }
         catch (JsonException ex)
@@ -102,11 +111,21 @@ internal static class PayrollStatutoryPolicyLoader
         }
     }
 
+    private static IReadOnlyList<string> NormalizePensionablePayComponents(IEnumerable<string>? values)
+    {
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "BasicSalary", "JobAllowance", "Step" };
+        var selected = (values ?? ["BasicSalary"])
+            .Where(value => !string.IsNullOrWhiteSpace(value) && allowed.Contains(value.Trim()))
+            .Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return selected.Count == 0 ? ["BasicSalary"] : selected;
+    }
+
     public sealed class StoredStatutoryConfig
     {
         public decimal HolidayOvertimeMultiplier { get; set; } = 1.50m;
         public decimal OvertimeHourlyDivisor { get; set; } = 180m;
         public bool AllowancesArePensionable { get; set; } = false;
+        public List<string>? PensionablePayComponents { get; set; } = ["BasicSalary"];
         public bool PensionMaldiviansOnly { get; set; } = true;
         public int PensionMinAge { get; set; } = 16;
         public int PensionMaxAge { get; set; } = 65;
@@ -119,6 +138,14 @@ internal static class PayrollStatutoryPolicyLoader
         public List<PayrollTaxBracketDto>? TaxBrackets { get; set; }
         public string EmploymentSector { get; set; } = "CivilService";
         public bool MinimumWageMaldiviansOnly { get; set; } = true;
+        public decimal GratuityDaysPerYear { get; set; }
         public List<PayrollEmployeeTaxProfile>? EmployeeTaxProfiles { get; set; }
+        public bool DeductAttendanceAllowanceOnLeave { get; set; }
+        public List<int>? AttendanceAllowancePositionIds { get; set; }
+        public List<string>? AttendanceAllowanceLeaveTypeCodes { get; set; }
+        public List<string>? AttendanceAllowanceTypeNames { get; set; }
+        public bool DeductServiceAllowanceOnSickLeave { get; set; }
+        public List<string>? ServiceAllowanceLeaveTypeCodes { get; set; }
+        public List<string>? ServiceAllowanceTypeNames { get; set; }
     }
 }

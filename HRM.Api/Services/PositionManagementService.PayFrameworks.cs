@@ -92,10 +92,12 @@ public sealed partial class PositionManagementService
         var matrix=await db.FrameworkJobMatrices.SingleOrDefaultAsync(x=>x.JobMatrixId==input.JobMatrixId&&x.IsActive);
         if(matrix?.FrameworkId==null||matrix.CurrencyTypeId==null||!await db.PositionFrameworks.AnyAsync(x=>x.FrameworkId==matrix.FrameworkId&&x.IsActive)||matrix.EffectiveFrom>input.From.Date||matrix.EffectiveTo.HasValue&&(!input.To.HasValue||input.To.Value.Date>matrix.EffectiveTo))return ServiceResult.Fail("Select an active job matrix and dates within its effective period.");
         if(!await db.FrameworkJobMatrixTitles.AnyAsync(x=>x.JobMatrixId==matrix.JobMatrixId&&x.JobTitleId==input.TitleId)||!await db.FrameworkJobTitles.AnyAsync(x=>x.JobTitleId==input.TitleId&&x.IsActive))return ServiceResult.Fail("Select an allowed title belonging to this job matrix.");
+        var step=await db.FrameworkJobMatrixSteps.SingleOrDefaultAsync(x=>x.JobMatrixStepId==input.JobMatrixStepId&&x.JobMatrixId==matrix.JobMatrixId&&x.IsActive);
+        if(step==null)return ServiceResult.Fail("Select an active pay step belonging to this Job Matrix.");
         if(await db.PositionMatrices.AnyAsync(x=>x.OrganisationId==actor.Org&&x.JobMatrixId==matrix.JobMatrixId&&x.JobTitleId==input.TitleId&&x.IsActive&&(!input.To.HasValue||x.EffectiveFrom<=input.To.Value)&&(!x.EffectiveTo.HasValue||x.EffectiveTo>=input.From.Date)))return ServiceResult.Fail("An overlapping position matrix already exists for this title.");
         var title=await db.FrameworkJobTitles.SingleAsync(x=>x.JobTitleId==input.TitleId);
         var log=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create position matrix in organisation {actor.Org}: job matrix {matrix.JobMatrixId}, title {input.TitleId}, slots {input.Slots}.");
-        var positionMatrix=new PositionMatrix{OrganisationId=actor.Org,JobMatrixId=matrix.JobMatrixId,JobTitleId=input.TitleId,ApprovedSlots=input.Slots,EffectiveFrom=input.From.Date,EffectiveTo=input.To?.Date,IsActive=true,OperationLogId=log.OperationLogId};
+        var positionMatrix=new PositionMatrix{OrganisationId=actor.Org,JobMatrixId=matrix.JobMatrixId,JobTitleId=input.TitleId,JobMatrixStepId=step.JobMatrixStepId,ApprovedSlots=input.Slots,EffectiveFrom=input.From.Date,EffectiveTo=input.To?.Date,IsActive=true,OperationLogId=log.OperationLogId};
         db.PositionMatrices.Add(positionMatrix);await db.SaveChangesAsync();
         db.FrameworkPositionMatrixHistories.Add(new(){PositionMatrixId=positionMatrix.PositionMatrixId,NewApprovedSlots=input.Slots,ChangeReason="Initial position matrix",ChangedAt=DateTime.UtcNow,OperationLogId=log.OperationLogId});
         var name=$"{title.Name} · {matrix.MatrixCode}";

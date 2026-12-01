@@ -1,5 +1,6 @@
 using HRM.Helpers;
 using HRM.Models;
+using HRM.Models.Payroll;
 using HRM.Models.WorkPlanning;
 using Xunit;
 
@@ -281,6 +282,28 @@ public sealed class GroupOverrideAndExpiryTests
                 new OvertimeRequest { RequestId = 501, Request = req1, OrganisationId = 10, IndividualId = 100, JobId = 200, WorkDate = new DateTime(2026, 11, 8), Minutes = 120, Reason = "During group" }, // Sun Nov 8 (normal day)
                 new OvertimeRequest { RequestId = 502, Request = req2, OrganisationId = 10, IndividualId = 100, JobId = 200, WorkDate = new DateTime(2026, 11, 12), Minutes = 120, Reason = "After group expiry" } // Thu Nov 12 (normal day)
             );
+
+            db.PayrollPeriods.Add(new PayrollPeriod
+            {
+                PayrollPeriodId = 1,
+                OrganisationId = 10,
+                PeriodYear = 2026,
+                PeriodMonth = 11,
+                PeriodStartDate = new DateOnly(2026, 11, 1),
+                PeriodEndDate = new DateOnly(2026, 11, 30),
+                AttendanceCutoffDate = new DateOnly(2026, 11, 20),
+                AdjustmentCutoffDate = new DateOnly(2026, 11, 22),
+                PaymentDate = new DateOnly(2026, 11, 28)
+            });
+            db.PayrollRuns.Add(new PayrollRun
+            {
+                PayrollRunId = 1,
+                OrganisationId = 10,
+                PayrollPeriodId = 1,
+                RunType = PayrollRunType.RegularMonthly,
+                Status = PayrollRunStatus.Draft,
+                Title = "November 2026 Regular Payroll"
+            });
             await db.SaveChangesAsync();
         }
 

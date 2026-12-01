@@ -201,7 +201,12 @@ public sealed record EmployeePayrollInputItem(
     PayrollTaxContext? TaxContext = null,
     bool NationalityVerified = true,
     IReadOnlyList<string>? ValidationErrors = null,
-    string BankIdentityNumber = ""
+    string BankIdentityNumber = "",
+    bool IsIncrementalRun = false,
+    decimal GratuityAmount = 0m,
+    decimal LeaveEncashmentAmount = 0m,
+    decimal FrameworkJobAllowance = 0m,
+    decimal FrameworkStepSalary = 0m
 );
 
 public sealed record PayrollTaxMonth(int Month, decimal TaxableRemuneration, decimal TaxWithheld);
@@ -277,6 +282,7 @@ public sealed record PayrollStatutoryPolicy(
     decimal EmployeePensionRate = 0.07m,
     decimal EmployerPensionRate = 0.07m,
     bool AllowancesArePensionable = false,
+    IReadOnlyList<string>? PensionablePayComponents = null,
     bool PensionMaldiviansOnly = true,
     int PensionMinAge = 16,
     int PensionMaxAge = 65,
@@ -292,7 +298,15 @@ public sealed record PayrollStatutoryPolicy(
     IReadOnlyList<HRM.Application.Contracts.Pages.PayrollTaxBracketDto>? TaxBrackets = null,
     string EmploymentSector = "CivilService",
     bool MinimumWageMaldiviansOnly = true,
-    IReadOnlyList<HRM.Application.Contracts.Pages.PayrollEmployeeTaxProfile>? EmployeeTaxProfiles = null
+    IReadOnlyList<HRM.Application.Contracts.Pages.PayrollEmployeeTaxProfile>? EmployeeTaxProfiles = null,
+    decimal GratuityDaysPerYear = 0m,
+    bool DeductAttendanceAllowanceOnLeave = false,
+    IReadOnlyList<int>? AttendanceAllowancePositionIds = null,
+    IReadOnlyList<string>? AttendanceAllowanceLeaveTypeCodes = null,
+    IReadOnlyList<string>? AttendanceAllowanceTypeNames = null,
+    bool DeductServiceAllowanceOnSickLeave = false,
+    IReadOnlyList<string>? ServiceAllowanceLeaveTypeCodes = null,
+    IReadOnlyList<string>? ServiceAllowanceTypeNames = null
 )
 {
     public static IReadOnlyList<HRM.Application.Contracts.Pages.PayrollTaxBracketDto> MaldivesDefaultTaxBrackets { get; } =

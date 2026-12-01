@@ -8,7 +8,7 @@ using HRM.UI.Authentication;
 namespace HRM.UI.Services.Transport;
 
 /// <summary>The supplied client must use a per-user authenticated handler, including CSRF protection.</summary>
-public sealed class HttpApiOperationClient(HttpClient http, Action? sessionEnded = null) : IApiOperationClient, IDisposable
+public sealed class HttpApiOperationClient(HttpClient http, Action? sessionEnded = null, Func<Type, int?>? payrollOrganisation = null) : IApiOperationClient, IDisposable
 {
     public void Dispose() => http.Dispose();
     public async Task<T> InvokeAsync<T>(Type contract, string method, IReadOnlyList<ApiArgument> arguments, CancellationToken ct = default)
@@ -48,6 +48,8 @@ public sealed class HttpApiOperationClient(HttpClient http, Action? sessionEnded
         var parameters = operation.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken)).ToArray();
         var path = endpoint.Path.TrimStart('/');
         using var request = new HttpRequestMessage(new HttpMethod(endpoint.Verb), path);
+        if (payrollOrganisation?.Invoke(contract) is int organisationId && organisationId > 0)
+            request.Headers.TryAddWithoutValidation(HRM.Application.Contracts.Pages.PayrollOrganisationHeader.Name, organisationId.ToString(CultureInfo.InvariantCulture));
         if (endpoint.Verb == "GET")
         {
             var query = arguments.Select((a, i) => (Argument: a, Name: parameters[i].Name!))

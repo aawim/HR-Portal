@@ -432,6 +432,7 @@
                             <th class="px-3 py-2.5">Framework</th>
                             <th class="px-3 py-2.5">Scope</th>
                             <th class="px-3 py-2.5">Matrix</th>
+                            <th class="px-3 py-2.5 text-right">Salary / Allowance / Step</th>
                             <th class="px-3 py-2.5">Staff</th>
                             <th class="px-3 py-2.5">Status</th>
                             <th class="px-3 py-2.5 text-right">Actions</th>
@@ -447,7 +448,7 @@
                         @if (!filteredList.Any())
                         {
                             <tr>
-                                <td colspan="7" class="px-4 py-8 text-center text-xs text-slate-400">
+                                <td colspan="8" class="px-4 py-8 text-center text-xs text-slate-400">
                                     No positions found matching the filter criteria.
                                 </td>
                             </tr>
@@ -478,6 +479,14 @@
                                         {
                                             <span class="text-slate-400 text-[11px]">Custom</span>
                                         }
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right text-[11px]">
+                                        @if (p.BasicSalary.HasValue)
+                                        {
+                                            <div class="font-semibold text-slate-800">Salary @p.BasicSalary.Value.ToString("N2")</div>
+                                            <div class="text-slate-500">Job Allow. @((p.JobAllowance ?? 0m).ToString("N2")) · Step @(p.StepNumber?.ToString() ?? "—")</div>
+                                        }
+                                        else { <span class="text-slate-400">Not configured</span> }
                                     </td>
                                     <td class="px-3 py-2.5 font-medium text-slate-700">
                                         @if (p.CurrentStaff > 0)

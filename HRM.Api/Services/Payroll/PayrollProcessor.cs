@@ -30,7 +30,7 @@ public sealed class PayrollProcessor : IPayrollProcessor
         _logger = logger;
     }
 
-    public async Task ProcessRunBatchesAsync(int organisationId, int payrollRunId, CancellationToken cancellationToken = default)
+    public async Task ProcessRunBatchesAsync(int organisationId, int payrollRunId, PayrollRunScope? scope = null, CancellationToken cancellationToken = default)
     {
         await using var db = await _factory.CreateDbContextAsync(cancellationToken);
         var run = await db.PayrollRuns
@@ -56,12 +56,14 @@ public sealed class PayrollProcessor : IPayrollProcessor
         {
             // 1. Get or create snapshot items
             var snapshotItems = await _snapshotService.CreateOrGetRunSnapshotsAsync(
-                organisationId, payrollRunId, run.PayrollPeriod.PeriodStartDate, run.PayrollPeriod.PeriodEndDate);
+                organisationId, payrollRunId, run.PayrollPeriod.PeriodStartDate, run.PayrollPeriod.PeriodEndDate, scope);
 
             if (snapshotItems.Count == 0)
             {
                 run.Status = PayrollRunStatus.ValidationFailed;
-                run.Description = "No eligible employees found for this payroll run.";
+                run.Description = scope is not null && !scope.IsEmpty
+                    ? "No eligible employees matched the selected department, team or employee scope for this payroll run."
+                    : "No eligible employees found for this payroll run.";
                 await db.SaveChangesAsync(cancellationToken);
                 return;
             }

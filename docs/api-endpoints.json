@@ -4809,6 +4809,14 @@
     },
     {
         "Contract":  "HRM.Application.Contracts.Pages.IEnterprisePayroll",
+        "Operation":  "GetOrganisationOptionsAsync()",
+        "Verb":  "GET",
+        "Path":  "/api/v1/enterprise-payroll/get-organisations",
+        "Controller":  "EnterprisePayrollController",
+        "Action":  "GetOrganisations"
+    },
+    {
+        "Contract":  "HRM.Application.Contracts.Pages.IEnterprisePayroll",
         "Operation":  "GetConfigurationAsync()",
         "Verb":  "GET",
         "Path":  "/api/v1/enterprise-payroll/get-configuration",
@@ -4889,11 +4897,19 @@
     },
     {
         "Contract":  "HRM.Application.Contracts.Pages.IEnterprisePayroll",
-        "Operation":  "QueueCalculationAsync(System.Int32)",
+        "Operation":  "QueueCalculationAsync(System.Int32,HRM.Application.Features.Payroll.PayrollRunScope)",
         "Verb":  "POST",
         "Path":  "/api/v1/enterprise-payroll/queue-calculation",
         "Controller":  "EnterprisePayrollController",
         "Action":  "QueueCalculation"
+    },
+    {
+        "Contract":  "HRM.Application.Contracts.Pages.IEnterprisePayroll",
+        "Operation":  "GetRunScopeOptionsAsync()",
+        "Verb":  "GET",
+        "Path":  "/api/v1/enterprise-payroll/get-run-scope-options",
+        "Controller":  "EnterprisePayrollController",
+        "Action":  "GetRunScopeOptions"
     },
     {
         "Contract":  "HRM.Application.Contracts.Pages.IEnterprisePayroll",

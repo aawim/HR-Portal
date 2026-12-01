@@ -10,9 +10,11 @@ public static class ApiClientRegistration
 {
     public static IServiceCollection AddHrmApiClients(this IServiceCollection services)
     {
+        services.AddScoped<HRM.UI.Services.Payroll.PayrollOrganisationSelection>();
         services.AddScoped<IApiOperationClient>(provider =>
         {
             var redirecting = 0;
+            var payrollOrganisation = provider.GetRequiredService<HRM.UI.Services.Payroll.PayrollOrganisationSelection>();
             return new HttpApiOperationClient(new HttpClient(
                 new CircuitBackendHandler(provider.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>(),
                     provider.GetRequiredService<BackendSessionStore>(), provider.GetRequiredService<IHttpClientFactory>(),
@@ -24,7 +26,8 @@ public static class ApiClientRegistration
                     if (Interlocked.Exchange(ref redirecting, 1) == 0)
                         provider.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
                             .NavigateTo("/Online/Auth/login", forceLoad: true);
-                });
+                },
+                contract => contract == typeof(IEnterprisePayroll) ? payrollOrganisation.OrganisationId : null);
         });
         var create = typeof(ApiContractProxy).GetMethod(nameof(ApiContractProxy.Create))!;
         foreach (var contract in ApplicationContractCatalog.All)

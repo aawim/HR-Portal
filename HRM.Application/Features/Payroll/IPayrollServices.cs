@@ -6,6 +6,24 @@ using HRM.Models.Payroll;
 
 namespace HRM.Application.Features.Payroll;
 
+/// <summary>
+/// Optional scope for generating a payroll run. When any collection is populated the run only
+/// includes active jobs that match at least one selected department, team, individual or job.
+/// An empty scope means the whole organisation.
+/// </summary>
+public sealed record PayrollRunScope(
+    int[]? DepartmentStructureIds = null,
+    int[]? TeamIds = null,
+    int[]? IndividualIds = null,
+    int[]? JobIds = null)
+{
+    public bool IsEmpty =>
+        (DepartmentStructureIds?.Length ?? 0) == 0 &&
+        (TeamIds?.Length ?? 0) == 0 &&
+        (IndividualIds?.Length ?? 0) == 0 &&
+        (JobIds?.Length ?? 0) == 0;
+}
+
 public interface IPayrollQueueService
 {
     Task<long> EnqueueJobAsync(int organisationId, int? payrollRunId, PayrollJobType jobType, string? payloadJson = null, int priority = 100);
@@ -18,13 +36,13 @@ public interface IPayrollQueueService
 
 public interface IPayrollSnapshotService
 {
-    Task<List<EmployeePayrollInputItem>> CreateOrGetRunSnapshotsAsync(int organisationId, int payrollRunId, DateOnly periodStart, DateOnly periodEnd);
+    Task<List<EmployeePayrollInputItem>> CreateOrGetRunSnapshotsAsync(int organisationId, int payrollRunId, DateOnly periodStart, DateOnly periodEnd, PayrollRunScope? scope = null);
     Task<List<PayrollInputSnapshot>> GetSnapshotsForRunAsync(int payrollRunId);
 }
 
 public interface IPayrollProcessor
 {
-    Task ProcessRunBatchesAsync(int organisationId, int payrollRunId, CancellationToken cancellationToken = default);
+    Task ProcessRunBatchesAsync(int organisationId, int payrollRunId, PayrollRunScope? scope = null, CancellationToken cancellationToken = default);
     Task ProcessBatchAsync(int organisationId, int payrollRunId, int batchId, CancellationToken cancellationToken = default);
 }
 

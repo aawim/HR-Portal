@@ -9,6 +9,7 @@ using HRM.DTOs;
 using HRM.Models;
 using HRM.Models.Payroll;
 using HRM.Services.Interfaces;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,7 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
     private readonly IPayslipService _payslipService;
     private readonly ILogger<EnterprisePayrollService> _logger;
     private readonly HRM.ActivityLogs.Abstractions.IActivityLogService? _activityLogs;
+    private readonly IHttpContextAccessor? _http;
 
     public EnterprisePayrollService(
         IDbContextFactory<HrmTeContext> factory,
@@ -35,7 +37,8 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         IPayrollPaymentService paymentService,
         IPayslipService payslipService,
         ILogger<EnterprisePayrollService> logger,
-        HRM.ActivityLogs.Abstractions.IActivityLogService? activityLogs = null)
+        HRM.ActivityLogs.Abstractions.IActivityLogService? activityLogs = null,
+        IHttpContextAccessor? http = null)
     {
         _factory = factory;
         _access = access;
@@ -46,6 +49,13 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         _payslipService = payslipService;
         _logger = logger;
         _activityLogs = activityLogs;
+        _http = http;
+    }
+
+    private int? SelectedOrganisationFromRequest()
+    {
+        var raw = _http?.HttpContext?.Request.Headers[PayrollOrganisationHeader.Name].FirstOrDefault();
+        return int.TryParse(raw, out var id) && id > 0 ? id : null;
     }
 
     private async Task<(int orgId, int userId, int individualId, bool isSuper)> RequireOrgScopeAsync(string? permission = "Payroll.View")
@@ -55,28 +65,105 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             !await _access.HasPermissionAsync("Admin") && !await _access.HasPermissionAsync("Payroll.Manage") &&
             !await _access.HasPermissionAsync(permission))
             throw new UnauthorizedAccessException($"Payroll permission required: {permission}.");
-        int org = 0;
-        try
-        {
-            org = await _access.GetCurrentOrganisationIdAsync();
-        }
-        catch
-        {
-            org = actor.Organisation?.OrganisationBusinessEntityId
-                  ?? actor.ActiveJob?.OrganisationId
-                  ?? 0;
-        }
 
-        if (org <= 0 && actor.IsSuperAdministrator)
+        // Payroll may be managed for a selected organisation. The UI sends the selection
+        // through a payroll-only request header so every payroll call shares one tenant.
+        var requestedOrganisationId = SelectedOrganisationFromRequest();
+        int org;
+        if (requestedOrganisationId is > 0)
         {
-            await using var db = await _factory.CreateDbContextAsync();
-            org = await db.Organisations.Select(o => o.BusinessEntityID).FirstOrDefaultAsync();
-        }
+            if (!actor.IsSuperAdministrator && !await _access.HasOrganisationAccessAsync(requestedOrganisationId.Value))
+                throw new UnauthorizedAccessException("You do not have access to the selected organisation.");
 
-        if (org <= 0 || (!actor.IsSuperAdministrator && !await _access.HasOrganisationAccessAsync(org)))
-            throw new UnauthorizedAccessException("Select your current organisation.");
+            await using var selectedDb = await _factory.CreateDbContextAsync();
+            var exists = await selectedDb.Organisations
+                .AsNoTracking()
+                .AnyAsync(o => o.BusinessEntityID == requestedOrganisationId.Value);
+            if (!exists)
+                throw new UnauthorizedAccessException("The selected organisation was not found.");
+
+            org = requestedOrganisationId.Value;
+        }
+        else
+        {
+            try
+            {
+                org = await _access.GetCurrentOrganisationIdAsync();
+            }
+            catch
+            {
+                org = actor.Organisation?.OrganisationBusinessEntityId
+                      ?? actor.ActiveJob?.OrganisationId
+                      ?? 0;
+            }
+
+            if (org <= 0 && actor.IsSuperAdministrator)
+            {
+                await using var db = await _factory.CreateDbContextAsync();
+                org = await db.Organisations.Select(o => o.BusinessEntityID).FirstOrDefaultAsync();
+            }
+
+            if (org <= 0 || (!actor.IsSuperAdministrator && !await _access.HasOrganisationAccessAsync(org)))
+                throw new UnauthorizedAccessException("Select your current organisation.");
+        }
 
         return (org, actor.UserId, actor.IndividualId, actor.IsSuperAdministrator);
+    }
+
+    public async Task<List<PayrollOrganisationOption>> GetOrganisationOptionsAsync()
+    {
+        var actor = await _access.RequireContextAsync();
+        if (!actor.IsSuperAdministrator &&
+            !await _access.HasPermissionAsync("Admin") &&
+            !await _access.HasPermissionAsync("Payroll.Manage") &&
+            !await _access.HasPermissionAsync("Payroll.View"))
+            throw new UnauthorizedAccessException("Payroll permission required: Payroll.View.");
+
+        await using var db = await _factory.CreateDbContextAsync();
+
+        var currentOrganisationId = 0;
+        try { currentOrganisationId = await _access.GetCurrentOrganisationIdAsync(); }
+        catch { }
+
+        if (actor.IsSuperAdministrator)
+        {
+            var allOrganisations = await db.Organisations
+                .AsNoTracking()
+                .Select(o => new PayrollOrganisationOption(
+                    o.BusinessEntityID,
+                    o.OrganisationName ?? "Unknown organisation"))
+                .ToListAsync();
+
+            return allOrganisations
+                .OrderBy(o => o.OrganisationId == currentOrganisationId ? 0 : 1)
+                .ThenBy(o => o.OrganisationName)
+                .ToList();
+        }
+
+        var accessibleIds = actor.OrganisationAccess
+            .Select(a => a.BusinessEntityID)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+
+        if (accessibleIds.Count == 0 && currentOrganisationId > 0)
+            accessibleIds.Add(currentOrganisationId);
+
+        if (accessibleIds.Count == 0)
+            return [];
+
+        var organisations = await db.Organisations
+            .AsNoTracking()
+            .Where(o => accessibleIds.Contains(o.BusinessEntityID))
+            .Select(o => new PayrollOrganisationOption(
+                o.BusinessEntityID,
+                o.OrganisationName ?? "Unknown organisation"))
+            .ToListAsync();
+
+        return organisations
+            .OrderBy(o => o.OrganisationId == currentOrganisationId ? 0 : 1)
+            .ThenBy(o => o.OrganisationName)
+            .ToList();
     }
 
     public async Task<PayrollConfigurationDto> GetConfigurationAsync()
@@ -111,6 +198,18 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         }
 
         var policy = PayrollStatutoryPolicyLoader.FromRules(rules);
+        var frameworkNames = await db.PositionFrameworks.AsNoTracking()
+            .Where(f => f.IsActive).ToDictionaryAsync(f => f.FrameworkId, f => f.Name);
+        var attendancePositionRows = await db.Positions.AsNoTracking()
+            .Where(p => p.IsActive != false && p.OrganisationId == orgId)
+            .OrderBy(p => p.Name).Select(p => new { p.PositionId, p.PositionFrameworkId, p.Name }).ToListAsync();
+        var attendancePositions = attendancePositionRows
+            .Select(p => new PayrollLookupOption(p.PositionId, p.PositionId.ToString(), p.Name,
+                p.PositionFrameworkId.HasValue && frameworkNames.TryGetValue(p.PositionFrameworkId.Value, out var framework) ? framework : "No framework"))
+            .ToList();
+        var leaveTypes = await db.LeaveTypes.AsNoTracking()
+            .Where(l => l.IsActive && (l.IsGlobal || l.OrganisationId == orgId))
+            .OrderBy(l => l.Name).Select(l => new PayrollLookupOption(l.LeaveTypeId, l.Code, l.Name, null)).ToListAsync();
 
         return new PayrollConfigurationDto(
             EmployeePensionPercentage: eeRule?.PercentageValue ?? 7.0m,
@@ -122,6 +221,7 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             HolidayOvertimeMultiplier: policy.HolidayOvertimeMultiplier,
             OvertimeHourlyDivisor: policy.OvertimeHourlyDivisor,
             AllowancesArePensionable: policy.AllowancesArePensionable,
+            PensionablePayComponents: (policy.PensionablePayComponents ?? ["BasicSalary"]).ToList(),
             PensionMaldiviansOnly: policy.PensionMaldiviansOnly,
             PensionMinAge: policy.PensionMinAge,
             PensionMaxAge: policy.PensionMaxAge,
@@ -134,7 +234,17 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             TaxBrackets: (policy.TaxBrackets ?? PayrollStatutoryPolicy.MaldivesDefaultTaxBrackets).ToList(),
             EmploymentSector: policy.EmploymentSector,
             MinimumWageMaldiviansOnly: policy.MinimumWageMaldiviansOnly,
-            EmployeeTaxProfiles: policy.EmployeeTaxProfiles?.ToList()
+            EmployeeTaxProfiles: policy.EmployeeTaxProfiles?.ToList(),
+            GratuityDaysPerYear: policy.GratuityDaysPerYear,
+            DeductAttendanceAllowanceOnLeave: policy.DeductAttendanceAllowanceOnLeave,
+            AttendanceAllowancePositionIds: string.Join(", ", policy.AttendanceAllowancePositionIds ?? []),
+            AttendanceAllowanceLeaveTypeCodes: string.Join(", ", policy.AttendanceAllowanceLeaveTypeCodes ?? []),
+            AttendanceAllowanceTypeNames: string.Join(", ", policy.AttendanceAllowanceTypeNames ?? ["Attendance Allowance"]),
+            DeductServiceAllowanceOnSickLeave: policy.DeductServiceAllowanceOnSickLeave,
+            ServiceAllowanceLeaveTypeCodes: string.Join(", ", policy.ServiceAllowanceLeaveTypeCodes ?? ["SICK"]),
+            ServiceAllowanceTypeNames: string.Join(", ", policy.ServiceAllowanceTypeNames ?? ["Service Allowance"]),
+            AttendanceAllowancePositionOptions: attendancePositions,
+            LeaveTypeOptions: leaveTypes
         );
     }
 
@@ -164,6 +274,15 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         if (input.MinimumWageMonthly < 0 || input.RamadanAllowanceAmount < 0 || input.MaxDeductionPercentage < 0 || input.MaxDeductionPercentage > 100)
             return ServiceResult.Fail("Statutory wage, Ramadan allowance, or deduction percentage values are out of range.");
 
+        if (input.GratuityDaysPerYear < 0 || input.GratuityDaysPerYear > 365)
+            return ServiceResult.Fail("Gratuity days per service year must be between 0 and 365.");
+
+        var pensionablePayComponents = (input.PensionablePayComponents ?? ["BasicSalary"])
+            .Where(value => value is "BasicSalary" or "JobAllowance" or "Step")
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (pensionablePayComponents.Count == 0)
+            return ServiceResult.Fail("Select at least one pensionable New Pay Framework component.");
+
         var normalizedBrackets = (input.TaxBrackets is { Count: > 0 } ? input.TaxBrackets : PayrollStatutoryPolicy.MaldivesDefaultTaxBrackets.ToList())
             .OrderBy(b => b.MinAmount)
             .ToList();
@@ -177,6 +296,15 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             TaxBrackets: normalizedBrackets, EmploymentSector: input.EmploymentSector);
         var policyError = MaldivesPayrollRules.ValidatePolicy(validationPolicy);
         if (policyError != null) return ServiceResult.Fail(policyError);
+        var attendancePositionIds = SplitConfigurationIds(input.AttendanceAllowancePositionIds);
+        if (attendancePositionIds.Count > 0)
+        {
+            var validPositionIds = await db.Positions.AsNoTracking()
+                .Where(p => attendancePositionIds.Contains(p.PositionId) && p.IsActive != false && p.OrganisationId == orgId)
+                .Select(p => p.PositionId).ToListAsync();
+            if (validPositionIds.Count != attendancePositionIds.Count)
+                return ServiceResult.Fail("One or more Attendance Allowance positions are invalid or outside this organisation.");
+        }
         var profiles = input.EmployeeTaxProfiles ?? [];
         var staffIds = profiles.Select(p => p.IndividualId).Distinct().ToList();
         var orgStaffIds = await db.Jobs.Where(j => j.OrganisationID == orgId && staffIds.Contains(j.IndividualID))
@@ -310,6 +438,7 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             HolidayOvertimeMultiplier = input.HolidayOvertimeMultiplier,
             OvertimeHourlyDivisor = input.OvertimeHourlyDivisor,
             AllowancesArePensionable = input.AllowancesArePensionable,
+            PensionablePayComponents = pensionablePayComponents,
             PensionMaldiviansOnly = input.PensionMaldiviansOnly,
             PensionMinAge = input.PensionMinAge,
             PensionMaxAge = input.PensionMaxAge,
@@ -322,7 +451,15 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             TaxBrackets = normalizedBrackets,
             EmploymentSector = input.EmploymentSector,
             MinimumWageMaldiviansOnly = input.MinimumWageMaldiviansOnly,
-            EmployeeTaxProfiles = profiles
+            GratuityDaysPerYear = input.GratuityDaysPerYear,
+            EmployeeTaxProfiles = profiles,
+            DeductAttendanceAllowanceOnLeave = input.DeductAttendanceAllowanceOnLeave,
+            AttendanceAllowancePositionIds = SplitConfigurationIds(input.AttendanceAllowancePositionIds),
+            AttendanceAllowanceLeaveTypeCodes = SplitConfigurationList(input.AttendanceAllowanceLeaveTypeCodes),
+            AttendanceAllowanceTypeNames = SplitConfigurationList(input.AttendanceAllowanceTypeNames),
+            DeductServiceAllowanceOnSickLeave = input.DeductServiceAllowanceOnSickLeave,
+            ServiceAllowanceLeaveTypeCodes = SplitConfigurationList(input.ServiceAllowanceLeaveTypeCodes),
+            ServiceAllowanceTypeNames = SplitConfigurationList(input.ServiceAllowanceTypeNames)
         });
         statutoryRule.IsActive = true;
 
@@ -601,7 +738,80 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         return ServiceResult.Ok("Payroll run created.");
     }
 
-    public async Task<ServiceResult> QueueCalculationAsync(int runId)
+    public async Task<PayrollRunScopeOptions> GetRunScopeOptionsAsync()
+    {
+        var (orgId, _, _, _) = await RequireOrgScopeAsync();
+        await using var db = await _factory.CreateDbContextAsync();
+        var today = DateTime.UtcNow.Date;
+
+        var jobRows = await db.Jobs
+            .AsNoTracking()
+            .Where(j => j.OrganisationID == orgId &&
+                        j.JobStateId == 4 &&
+                        j.JoinedDate <= today &&
+                        (!j.TerminatedDate.HasValue || j.TerminatedDate.Value >= today))
+            .Select(j => new
+            {
+                j.JobId,
+                j.IndividualID,
+                j.OrganisationStructureId,
+                j.Individual.FirstNameEnglish,
+                j.Individual.LastNameEnglish,
+                DepartmentName = j.OrganisationStructure.Name
+            })
+            .ToListAsync();
+
+        var jobIndividualIds = jobRows.Select(j => j.IndividualID).Distinct().ToList();
+        var employeeNumbers = await db.Staffs
+            .AsNoTracking()
+            .Where(s => jobIndividualIds.Contains(s.IndividualId))
+            .Select(s => new { s.IndividualId, s.EmployeeNumber })
+            .ToDictionaryAsync(s => s.IndividualId, s => s.EmployeeNumber);
+
+        var departments = jobRows
+            .GroupBy(j => new { j.OrganisationStructureId, j.DepartmentName })
+            .Select(g => new PayrollScopeDepartmentOption(
+                g.Key.OrganisationStructureId,
+                string.IsNullOrWhiteSpace(g.Key.DepartmentName) ? $"Structure #{g.Key.OrganisationStructureId}" : g.Key.DepartmentName))
+            .OrderBy(d => d.Name)
+            .ToList();
+
+        var teams = await db.Teams
+            .AsNoTracking()
+            .Where(t => t.OrganisationId == orgId && (t.IsValid == null || t.IsValid == true))
+            .OrderBy(t => t.Name)
+            .Select(t => new PayrollScopeTeamOption(t.TeamId, t.Name, t.ParentTeamId, t.OrganisationStructureId))
+            .ToListAsync();
+
+        var teamMemberships = await db.TeamStaffs
+            .AsNoTracking()
+            .Where(ts => ts.Team.OrganisationId == orgId &&
+                         ts.IsValid &&
+                         ts.StartDate <= today &&
+                         (!ts.EndDate.HasValue || ts.EndDate.Value >= today))
+            .Select(ts => new { ts.StaffId, ts.TeamId })
+            .ToListAsync();
+        var teamsByIndividual = teamMemberships
+            .GroupBy(x => x.StaffId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.TeamId).Distinct().ToList());
+
+        var employees = jobRows
+            .GroupBy(j => j.IndividualID)
+            .Select(g => g.OrderByDescending(x => x.JobId).First())
+            .Select(j => new PayrollScopeEmployeeOption(
+                j.IndividualID,
+                employeeNumbers.GetValueOrDefault(j.IndividualID) ?? $"EMP-{j.IndividualID}",
+                $"{j.FirstNameEnglish} {j.LastNameEnglish}".Trim(),
+                j.OrganisationStructureId,
+                string.IsNullOrWhiteSpace(j.DepartmentName) ? "General" : j.DepartmentName,
+                teamsByIndividual.GetValueOrDefault(j.IndividualID) ?? new List<int>()))
+            .OrderBy(e => e.EmployeeName)
+            .ToList();
+
+        return new PayrollRunScopeOptions(departments, teams, employees);
+    }
+
+    public async Task<ServiceResult> QueueCalculationAsync(int runId, PayrollRunScope? scope = null)
     {
         var (orgId, userId, _, _) = await RequireOrgScopeAsync("Payroll.Calculate");
         await using var db = await _factory.CreateDbContextAsync();
@@ -657,7 +867,8 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
 
         await db.SaveChangesAsync();
 
-        long jobId = await _queueService.EnqueueJobAsync(orgId, runId, PayrollJobType.CalculateBatch, priority: 10);
+        string? payloadJson = scope is not null && !scope.IsEmpty ? JsonSerializer.Serialize(scope) : null;
+        long jobId = await _queueService.EnqueueJobAsync(orgId, runId, PayrollJobType.CalculateBatch, payloadJson: payloadJson, priority: 10);
         db.PayrollAuditEvents.Add(new PayrollAuditEvent
         {
             OrganisationId = orgId,
@@ -665,7 +876,9 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
             UserId = userId,
             ActionType = "ENQUEUE_CALCULATION",
             NewState = "Queued",
-            Description = $"Enqueued background payroll calculation job #{jobId}.",
+            Description = scope is not null && !scope.IsEmpty
+                ? $"Enqueued background payroll calculation job #{jobId} for a scoped employee selection."
+                : $"Enqueued background payroll calculation job #{jobId}.",
             TimestampUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
@@ -1018,6 +1231,43 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
                     emp.GrossEarnings, eePen, PayrollReportValues.TaxableBase(emp), tax, run.Status, "MVR", "Review worksheet; file using current MIRA 601 information sheet"));
             }
         }
+        else if (type == "GL_JOURNAL")
+        {
+            // Balanced double-entry journal: salary expense debited, net payable and statutory/other
+            // liabilities credited. Account codes are generic and can be mapped by finance on import.
+            sb.AppendLine("Period,RunId,EmployeeNumber,EmployeeName,Department,AccountCode,AccountName,Debit,Credit,Currency,Memo");
+            string periodCode = run.PayrollPeriod != null ? $"{run.PayrollPeriod.PeriodYear:D4}-{run.PayrollPeriod.PeriodMonth:D2}" : "";
+            foreach (var emp in run.Employees.OrderBy(e => e.EmployeeNumber))
+            {
+                sb.AppendLine(PayrollReportValues.Csv(periodCode, run.PayrollRunId, emp.EmployeeNumber, emp.EmployeeName, emp.DepartmentName,
+                    "5100", "Salary Expense", emp.GrossEarnings, 0m, "MVR", "Gross earnings"));
+                sb.AppendLine(PayrollReportValues.Csv(periodCode, run.PayrollRunId, emp.EmployeeNumber, emp.EmployeeName, emp.DepartmentName,
+                    "2150", "Net Pay Payable", 0m, emp.NetSalary, "MVR", "Net salary payable"));
+
+                foreach (var line in emp.Lines.Where(l => PayrollReportValues.IsEmployeeDeduction(l.ComponentType) && l.CalculatedAmount != 0m))
+                {
+                    var (code, name) = line.ComponentType switch
+                    {
+                        SalaryComponentType.EmployeePension => ("2200", "MRPS Payable"),
+                        SalaryComponentType.EmployeeTax => ("2210", "MIRA EWT Payable"),
+                        SalaryComponentType.LoanDeduction => ("2220", "Loan / Goods Repayment Payable"),
+                        SalaryComponentType.UnpaidLeaveDeduction => ("2230", "Unpaid Leave Recovery"),
+                        SalaryComponentType.AttendanceLatenessDeduction or SalaryComponentType.AttendanceAbsenceDeduction => ("2240", "Attendance Recovery"),
+                        _ => ("2290", "Other Employee Deductions Payable")
+                    };
+                    sb.AppendLine(PayrollReportValues.Csv(periodCode, run.PayrollRunId, emp.EmployeeNumber, emp.EmployeeName, emp.DepartmentName,
+                        code, name, 0m, line.CalculatedAmount, "MVR", line.ComponentCode));
+                }
+
+                if (emp.EmployerContributions > 0m)
+                {
+                    sb.AppendLine(PayrollReportValues.Csv(periodCode, run.PayrollRunId, emp.EmployeeNumber, emp.EmployeeName, emp.DepartmentName,
+                        "5200", "Employer Statutory Expense", emp.EmployerContributions, 0m, "MVR", "Employer contribution"));
+                    sb.AppendLine(PayrollReportValues.Csv(periodCode, run.PayrollRunId, emp.EmployeeNumber, emp.EmployeeName, emp.DepartmentName,
+                        "2200", "MRPS Payable", 0m, emp.EmployerContributions, "MVR", "Employer pension payable"));
+                }
+            }
+        }
         else
         {
             sb.AppendLine("EmployeeNumber,NationalId,EmployeeName,Department,Position,BaseSalary,GrossEarnings,TotalDeductions,EmployerPension,NetSalary");
@@ -1168,4 +1418,13 @@ public sealed class EnterprisePayrollService : IEnterprisePayroll
         await db.SaveChangesAsync();
         return ServiceResult.Ok("Payroll adjustment added. Recalculate the run to apply.");
     }
+
+    private static List<string> SplitConfigurationList(string? value) =>
+        (value ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static List<int> SplitConfigurationIds(string? value) =>
+        (value ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x, out var id) ? id : 0).Where(id => id > 0).Distinct().ToList();
 }

@@ -22,6 +22,9 @@ public sealed record ManagedPosition(int Id,string Name,string? DhivehiName,stri
     public int? RankId {get;init;}
     public int? ClassificationId {get;init;}
     public List<PositionSalaryRow> Salaries {get;init;}=[];
+    public decimal? BasicSalary {get;init;}
+    public decimal? JobAllowance {get;init;}
+    public int? StepNumber {get;init;}
 }
 public sealed record PositionManagementData(List<PositionFrameworkOption> Frameworks,List<PositionMatrixOption> Matrices,List<ManagedPosition> Positions,bool CanManage,bool IsSuperAdministrator)
 {

@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HRM.Application.Features.Payroll;
@@ -122,15 +123,27 @@ public sealed class Worker : BackgroundService
         {
             if (job.PayrollRunId.HasValue)
             {
+                PayrollRunScope? scope = null;
+                if (!string.IsNullOrWhiteSpace(job.PayloadJson))
+                {
+                    try
+                    {
+                        scope = JsonSerializer.Deserialize<PayrollRunScope>(job.PayloadJson);
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogWarning(ex, "Could not read payroll run scope payload for job {JobId}; running full organisation scope.", job.JobId);
+                    }
+                }
+
                 switch (job.JobType)
                 {
                     case PayrollJobType.CalculateBatch:
                     case PayrollJobType.PrepareSnapshot:
-                        await processor.ProcessRunBatchesAsync(job.OrganisationId, job.PayrollRunId.Value, stoppingToken);
+                        await processor.ProcessRunBatchesAsync(job.OrganisationId, job.PayrollRunId.Value, scope, stoppingToken);
                         break;
                     default:
-                        _logger.LogInformation("No special handler needed for job type {Type}", job.JobType);
-                        break;
+                        throw new NotSupportedException($"Payroll job type '{job.JobType}' has no registered handler.");
                 }
             }
 

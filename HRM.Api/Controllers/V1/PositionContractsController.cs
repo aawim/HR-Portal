@@ -156,6 +156,8 @@ public sealed class PositionContractsController(
         var doc = await db.DmsDocuments.SingleOrDefaultAsync(d => d.DocumentId == input.DocumentId && !d.IsDeleted, ct);
         if (doc is null || !doc.SubjectIndividualId.HasValue)
             return Ok(ServiceResult.Fail("Uploaded contract document was not found."));
+        if (actor.IndividualId > 0 && doc.SubjectIndividualId.Value == actor.IndividualId)
+            return Ok(ServiceResult.Fail("You cannot upload or attach a contract for your own staff record. Review and accept position contracts from the online portal instead."));
 
         var refCode = $"POS-{input.JobPositionId}";
         var existingDocs = await db.DmsDocuments

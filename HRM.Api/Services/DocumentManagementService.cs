@@ -1254,6 +1254,11 @@ public sealed class DocumentManagementService(
         if (docType is null)
             return ServiceResult.Fail("Selected Document Type is invalid or inactive.");
 
+        if (string.Equals(docType.Code, "APPOINTMENT_CONTRACT", StringComparison.OrdinalIgnoreCase)
+            && actor.IndividualId > 0
+            && input.SubjectIndividualId == actor.IndividualId)
+            return ServiceResult.Fail("You cannot upload an appointment contract for your own staff record. HR must issue it and you can review and accept it from the online portal.");
+
         if (!isHrOrAdmin && !docType.AllowEmployeeUpload && !actor.HasPermission(Permissions.DocumentUpload))
             return ServiceResult.Fail($"Only HR Administrators may upload documents of type '{docType.Name}'.");
 
