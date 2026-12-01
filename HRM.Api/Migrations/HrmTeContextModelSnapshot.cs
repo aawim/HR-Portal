@@ -825,9 +825,6 @@ namespace HRM.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
-                    b.Property<int?>("DurationMinutes")
-                        .HasColumnType("int");
-
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
 
@@ -5401,7 +5398,6 @@ namespace HRM.Migrations
                     b.Property<bool>("IsVerified")
                         .HasColumnType("bit");
 
-
                     b.Property<string>("LateDeductionFormula")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -5416,7 +5412,6 @@ namespace HRM.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
-
 
                     b.Property<int>("OrganisationId")
                         .HasColumnType("int")
@@ -7623,6 +7618,457 @@ namespace HRM.Migrations
                     b.ToTable("SEP_ClearanceTemplateTasks", (string)null);
                 });
 
+            modelBuilder.Entity("HRM.Models.CommunicationAutomationRule", b =>
+                {
+                    b.Property<long>("CommunicationAutomationRuleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationAutomationRuleId"));
+
+                    b.Property<long?>("CommunicationDestinationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DhivehiTemplateBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("EventCode")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequiresApproval")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RuleName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("TemplateBody")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("TemplateVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("CommunicationAutomationRuleId");
+
+                    b.HasIndex("CommunicationDestinationId");
+
+                    b.HasIndex("OrganisationBusinessEntityId", "EventCode", "IsEnabled");
+
+                    b.ToTable("CM_AutomationRules", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationConsent", b =>
+                {
+                    b.Property<long>("CommunicationConsentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationConsentId"));
+
+                    b.Property<long>("CommunicationDestinationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ConsentedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("RecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("CommunicationConsentId");
+
+                    b.HasIndex("CommunicationDestinationId", "IndividualId", "Purpose", "RevokedAtUtc")
+                        .HasDatabaseName("IX_CM_Consents_DestinationIndividualPurposeRevoked");
+
+                    b.ToTable("CM_CommunicationConsents", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationDelivery", b =>
+                {
+                    b.Property<long>("CommunicationDeliveryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationDeliveryId"));
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CommunicationDestinationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CommunicationMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CommunicationProviderConnectionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("NextRetryAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("CommunicationDeliveryId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextRetryAtUtc");
+
+                    b.ToTable("CM_Deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationDeliveryAttempt", b =>
+                {
+                    b.Property<long>("CommunicationDeliveryAttemptId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationDeliveryAttemptId"));
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CommunicationDeliveryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("HttpStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResultStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("SanitizedErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("CommunicationDeliveryAttemptId");
+
+                    b.HasIndex("CommunicationDeliveryId", "AttemptNumber")
+                        .IsUnique();
+
+                    b.ToTable("CM_DeliveryAttempts", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationDestination", b =>
+                {
+                    b.Property<long>("CommunicationDestinationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationDestinationId"));
+
+                    b.Property<long>("CommunicationProviderConnectionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DestinationType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ExternalDestinationId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int?>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LanguageCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)")
+                        .HasDefaultValue("en");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CommunicationDestinationId");
+
+                    b.HasIndex("CommunicationProviderConnectionId", "ExternalDestinationId")
+                        .IsUnique();
+
+                    b.ToTable("CM_Destinations", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationMessage", b =>
+                {
+                    b.Property<long>("CommunicationMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationMessageId"));
+
+                    b.Property<int?>("ApprovalJobId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ApprovalRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("NotRequired");
+
+                    b.Property<long?>("CommunicationAutomationRuleId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CommunicationDestinationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CommunicationOutboxId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("DestinationConnectionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DestinationDisplayName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("DestinationExternalId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProviderConfigurationJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RenderedBody")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("int");
+
+                    b.HasKey("CommunicationMessageId");
+
+                    b.HasIndex("ApprovalJobId");
+
+                    b.HasIndex("ApprovalRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CM_Messages_ApprovalRequest")
+                        .HasFilter("[ApprovalRequestId] IS NOT NULL");
+
+                    b.HasIndex("CommunicationDestinationId");
+
+                    b.HasIndex("CommunicationOutboxId", "CommunicationAutomationRuleId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CM_Messages_Outbox_Rule")
+                        .HasFilter("[CommunicationAutomationRuleId] IS NOT NULL");
+
+                    b.ToTable("CM_Messages", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationOutbox", b =>
+                {
+                    b.Property<long>("CommunicationOutboxId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationOutboxId"));
+
+                    b.Property<string>("AggregateId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("AggregateType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AvailableAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EventCode")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("CommunicationOutboxId");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "AvailableAtUtc");
+
+                    b.ToTable("CM_CommunicationOutbox", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationProviderConnection", b =>
+                {
+                    b.Property<long>("CommunicationProviderConnectionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CommunicationProviderConnectionId"));
+
+                    b.Property<string>("ConfigurationJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ConnectionName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CredentialReference")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OrganisationBusinessEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProviderCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("CommunicationProviderConnectionId");
+
+                    b.HasIndex("OrganisationBusinessEntityId", "ProviderCode", "ConnectionName")
+                        .IsUnique();
+
+                    b.ToTable("CM_ProviderConnections", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationWorkerHeartbeat", b =>
+                {
+                    b.Property<string>("InstanceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("LastSuccessfulCycleUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("OutboundEnabled")
+                        .HasColumnType("bit");
+
+                    b.HasKey("InstanceId");
+
+                    b.ToTable("CM_WorkerHeartbeats", (string)null);
+                });
+
             modelBuilder.Entity("HRM.Models.ContactInformationType", b =>
                 {
                     b.Property<int>("ContactInformationTypeId")
@@ -9107,6 +9553,69 @@ namespace HRM.Migrations
                     b.ToTable("SL_DocumentSlogans", (string)null);
                 });
 
+            modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceActivationCode", b =>
+                {
+                    b.Property<int>("EdgeAttendanceActivationCodeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("EdgeAttendanceActivationCodeId"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CodePrefix")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DeviceIdsJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRevoked")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SiteName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SuggestedConnectorName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UsedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UsedByEdgeAttendanceAgentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EdgeAttendanceActivationCodeId");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsedByEdgeAttendanceAgentId");
+
+                    b.HasIndex("OrganisationId", "ExpiresAtUtc");
+
+                    b.ToTable("EA_ActivationCodes", (string)null);
+                });
+
             modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceAgent", b =>
                 {
                     b.Property<int>("EdgeAttendanceAgentId")
@@ -9133,6 +9642,15 @@ namespace HRM.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<int>("ConfigurationVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("ConnectorVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -9145,11 +9663,31 @@ namespace HRM.Migrations
                     b.Property<DateTime?>("LastSeenAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("LastSyncAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OperatingSystem")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<int>("OrganisationId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PendingEventCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("PublicKeyPem")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<DateTime?>("RevokedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("SiteName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("EdgeAttendanceAgentId");
 
@@ -9184,6 +9722,11 @@ namespace HRM.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<int>("PollingIntervalSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
+
                     b.HasKey("EdgeAttendanceAgentDeviceId");
 
                     b.HasIndex("AttendanceDeviceId");
@@ -9192,6 +9735,58 @@ namespace HRM.Migrations
                         .IsUnique();
 
                     b.ToTable("EA_AgentDevices", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceConnectorCommand", b =>
+                {
+                    b.Property<long>("EdgeAttendanceConnectorCommandId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("EdgeAttendanceConnectorCommandId"));
+
+                    b.Property<string>("CommandType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DispatchedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("EdgeAttendanceAgentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PayloadJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("ResultJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("EdgeAttendanceConnectorCommandId");
+
+                    b.HasIndex("EdgeAttendanceAgentId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("EA_ConnectorCommands", (string)null);
                 });
 
             modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceEventReceipt", b =>
@@ -10710,6 +11305,281 @@ namespace HRM.Migrations
                     b.ToTable("GroupTypes");
                 });
 
+            modelBuilder.Entity("HRM.Models.HelpdeskArticle", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Keywords")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "Category", "SortOrder");
+
+                    b.ToTable("HD_HelpdeskArticles", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskAttachment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsImage")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TicketId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UploadedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.HasIndex("TicketId", "MessageId");
+
+                    b.ToTable("HD_HelpdeskAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("decimal(5,4)");
+
+                    b.Property<bool>("IsInternalNote")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MatchedArticleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("SenderType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int?>("SenderUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("TicketId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("TicketId", "Id");
+
+                    b.ToTable("HD_HelpdeskMessages", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskOrganisationAccess", b =>
+                {
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("OrganisationId");
+
+                    b.ToTable("HD_HelpdeskOrganisationAccess", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ScopeMode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("HD_HelpdeskSettings", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskTicket", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AgentLastReadMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("AssignedAgentUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BotUnresolvedTurns")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EscalatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EscalationReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<long>("RequesterLastReadMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RequesterUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TicketNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedAgentUserId");
+
+                    b.HasIndex("TicketNumber")
+                        .IsUnique();
+
+                    b.HasIndex("OrganisationId", "Status");
+
+                    b.HasIndex("RequesterUserId", "UpdatedAtUtc");
+
+                    b.HasIndex("Status", "UpdatedAtUtc");
+
+                    b.ToTable("HD_HelpdeskTickets", (string)null);
+                });
+
             modelBuilder.Entity("HRM.Models.Idcard", b =>
                 {
                     b.Property<int>("IdcardId")
@@ -12165,6 +13035,40 @@ namespace HRM.Migrations
                     b.ToTable("LC_LateCheckInRequests", (string)null);
                 });
 
+            modelBuilder.Entity("HRM.Models.Leadership.LeadershipAppointingAuthority", b =>
+                {
+                    b.Property<int>("LeadershipAppointingAuthorityId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LeadershipAppointingAuthorityId"));
+
+                    b.Property<string>("AuthorityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LinkedOrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("LeadershipAppointingAuthorityId");
+
+                    b.HasIndex("LinkedOrganisationId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LM_AppointingAuthorities", (string)null);
+                });
+
             modelBuilder.Entity("HRM.Models.Leadership.LeadershipAppointment", b =>
                 {
                     b.Property<int>("LeadershipAppointmentId")
@@ -12176,7 +13080,10 @@ namespace HRM.Migrations
                     b.Property<int?>("AdministrativeOrganisationId")
                         .HasColumnType("int");
 
-                    b.Property<int>("AppointingOrganisationId")
+                    b.Property<int?>("AppointingAuthorityId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AppointingOrganisationId")
                         .HasColumnType("int");
 
                     b.Property<string>("AppointmentReference")
@@ -12189,10 +13096,13 @@ namespace HRM.Migrations
                     b.Property<DateOnly?>("EffectiveTo")
                         .HasColumnType("date");
 
-                    b.Property<int>("IndividualId")
+                    b.Property<int?>("IndividualId")
                         .HasColumnType("int");
 
                     b.Property<int>("LeadershipAppointmentTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LeadershipPersonId")
                         .HasColumnType("int");
 
                     b.Property<int?>("OperationLogId")
@@ -12212,9 +13122,13 @@ namespace HRM.Migrations
 
                     b.HasIndex("AdministrativeOrganisationId");
 
+                    b.HasIndex("AppointingAuthorityId");
+
                     b.HasIndex("AppointingOrganisationId");
 
                     b.HasIndex("LeadershipAppointmentTypeId");
+
+                    b.HasIndex("LeadershipPersonId");
 
                     b.HasIndex("OperationLogId");
 
@@ -12476,6 +13390,70 @@ namespace HRM.Migrations
                     b.HasIndex("AttendanceDeviceId", "DeviceUserId", "ValidFrom");
 
                     b.ToTable("LM_DeviceAccesses", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.Leadership.LeadershipPerson", b =>
+                {
+                    b.Property<int>("LeadershipPersonId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LeadershipPersonId"));
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Identifier")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LinkedIndividualId")
+                        .HasColumnType("int");
+
+                    b.HasKey("LeadershipPersonId");
+
+                    b.HasIndex("FullName");
+
+                    b.HasIndex("LinkedIndividualId");
+
+                    b.ToTable("LM_LeadershipPeople", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.Leadership.LeadershipResponsibilityType", b =>
+                {
+                    b.Property<int>("LeadershipResponsibilityTypeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LeadershipResponsibilityTypeId"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("LeadershipResponsibilityTypeId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("LM_ResponsibilityTypes", (string)null);
                 });
 
             modelBuilder.Entity("HRM.Models.Leaf", b =>
@@ -17409,9 +18387,6 @@ namespace HRM.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("ParentTaskId")
-                        .HasColumnType("int");
-
                     b.Property<int?>("StaffId")
                         .HasColumnType("int");
 
@@ -17517,8 +18492,14 @@ namespace HRM.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("DurationMinutes")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ExpectedEndDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("ParentTaskId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Priority")
                         .IsRequired()
@@ -17566,25 +18547,53 @@ namespace HRM.Migrations
 
             modelBuilder.Entity("HRM.Models.ProjectTaskComment", b =>
                 {
-                    b.Property<int>("CommentId").ValueGeneratedOnAdd().HasColumnType("int");
+                    b.Property<int>("CommentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CommentId"));
-                    b.Property<int>("AuthorStaffId").HasColumnType("int");
-                    b.Property<string>("AuthorName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
-                    b.Property<string>("CommentText").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
-                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
-                    b.Property<int>("TaskId").HasColumnType("int");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("AuthorStaffId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CommentText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TaskId")
+                        .HasColumnType("int");
+
                     b.HasKey("CommentId");
+
                     b.HasIndex("TaskId", "CreatedAtUtc");
+
                     b.ToTable("PR_ProjectTaskComments", (string)null);
                 });
 
             modelBuilder.Entity("HRM.Models.ProjectTaskDependency", b =>
                 {
-                    b.Property<int>("TaskId").HasColumnType("int");
-                    b.Property<int>("DependsOnTaskId").HasColumnType("int");
-                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("TaskId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DependsOnTaskId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("TaskId", "DependsOnTaskId");
+
                     b.HasIndex("DependsOnTaskId");
+
                     b.ToTable("PR_ProjectTaskDependencies", (string)null);
                 });
 
@@ -19564,6 +20573,163 @@ namespace HRM.Migrations
                     b.HasKey("SequenceNumberTypeId");
 
                     b.ToTable("SequenceNumberTypes");
+                });
+
+            modelBuilder.Entity("HRM.Models.Signatures.DocumentSignature", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DocumentContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("DocumentId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RevokeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RevokedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SignatureImageDataUrl")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SignatureStyle")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("SignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("SignerIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SignerName")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("SignerPosition")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("SignerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SlotKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("SlotLabel")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("VerificationCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VerificationCode")
+                        .IsUnique();
+
+                    b.HasIndex("OrganisationId", "DocumentType", "DocumentId", "SlotKey");
+
+                    b.ToTable("DS_DocumentSignatures", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.Models.Signatures.UserSignature", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PinFailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PinHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("PinLockedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PinSalt")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SignatureDataUrl")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SignatureStyle")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("DS_UserSignatures", (string)null);
                 });
 
             modelBuilder.Entity("HRM.Models.Slogan", b =>
@@ -24016,13 +25182,17 @@ namespace HRM.Migrations
                         .HasColumnName("IsValid");
 
                     b.Property<decimal?>("Latitude")
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(10, 7)
+                        .HasColumnType("decimal(10,7)")
+                        .HasColumnName("Latitude");
 
                     b.Property<string>("LocationName")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal?>("Longitude")
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(10, 7)
+                        .HasColumnType("decimal(10,7)")
+                        .HasColumnName("Longitude");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -25487,6 +26657,2097 @@ namespace HRM.Migrations
                         .HasDatabaseName("UQ_WF_Stages_Order");
 
                     b.ToTable("WF_WorkflowStages", "dbo");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessment", b =>
+                {
+                    b.Property<int>("AssessmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentId"));
+
+                    b.Property<DateTime?>("AcknowledgedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("AssessmentCycleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CareerAspiration")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("CareerPathway")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal>("CompletenessPercent")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EmployeeAcknowledgementComment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("EvidenceCoveragePercent")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<DateTime?>("FinalisedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("FinalisedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("JobId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PerformanceBand")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("PerformanceScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("PotentialBand")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("PotentialScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<int?>("RecommendedBoxNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("WorkflowRequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentId");
+
+                    b.HasIndex("OrganisationId", "IndividualId");
+
+                    b.HasIndex("OrganisationId", "OrganisationStructureId");
+
+                    b.HasIndex("OrganisationId", "RecommendedBoxNumber");
+
+                    b.HasIndex("OrganisationId", "Status");
+
+                    b.HasIndex("AssessmentCycleId", "IndividualId", "JobId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.HasIndex("OrganisationId", "PerformanceScorePercent", "PotentialScorePercent");
+
+                    b.ToTable("TL_Assessments", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterion", b =>
+                {
+                    b.Property<int>("AssessmentCriterionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentCriterionId"));
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Dimension")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("MandatoryEvidence")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentCriterionId");
+
+                    b.HasIndex("AssessmentFrameworkVersionId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentCriteria", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterionWeight", b =>
+                {
+                    b.Property<int>("AssessmentCriterionWeightId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentCriterionWeightId"));
+
+                    b.Property<int>("AssessmentCriterionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Dimension")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("WeightPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.HasKey("AssessmentCriterionWeightId");
+
+                    b.HasIndex("AssessmentCriterionId");
+
+                    b.HasIndex("AssessmentFrameworkVersionId", "AssessmentCriterionId")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentCriterionWeights", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCycle", b =>
+                {
+                    b.Property<int>("AssessmentCycleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentCycleId"));
+
+                    b.Property<DateTime?>("ApprovalDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ApprovalWorkflowRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AssessmentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("CalibrationDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DefaultAssessmentFrameworkId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DefaultAssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EligibilityFilterJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("FinalisedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MatrixConfigurationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PeriodEnd")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("PeriodStart")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("SubmissionDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentCycleId");
+
+                    b.HasIndex("OrganisationId", "Name")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.HasIndex("OrganisationId", "Status");
+
+                    b.ToTable("TL_AssessmentCycles", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCycleEmployee", b =>
+                {
+                    b.Property<int>("CycleEmployeeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CycleEmployeeId"));
+
+                    b.Property<int>("AssessmentCycleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IneligibleReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsEligible")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("JobId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CycleEmployeeId");
+
+                    b.HasIndex("OrganisationId", "IndividualId");
+
+                    b.HasIndex("AssessmentCycleId", "IndividualId", "JobId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_AssessmentCycleEmployees", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentEvaluator", b =>
+                {
+                    b.Property<int>("AssessmentEvaluatorId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentEvaluatorId"));
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CompletesPerformance")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CompletesPotential")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EvaluatorIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAnonymous")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OverallComment")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentEvaluatorId");
+
+                    b.HasIndex("AssessmentId", "EvaluatorIndividualId", "SourceType")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.HasIndex("OrganisationId", "EvaluatorIndividualId", "Status");
+
+                    b.ToTable("TL_AssessmentEvaluators", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentEvidence", b =>
+                {
+                    b.Property<long>("AssessmentEvidenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("AssessmentEvidenceId"));
+
+                    b.Property<int?>("AssessmentCriterionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CollectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContextNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsContextAdjusted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSystemGenerated")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceModule")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("SuggestedRatingValue")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentEvidenceId");
+
+                    b.HasIndex("AssessmentId", "SourceModule", "SourceReference")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_AssessmentEvidence", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentFramework", b =>
+                {
+                    b.Property<int>("AssessmentFrameworkId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentFrameworkId"));
+
+                    b.Property<int>("ActiveVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ApplicableEmployeeCategory")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ApplicableGradeCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int?>("ApplicableJobFamilyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ApplicableJobFamilyName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ApplicableJobTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ApplicableOrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ApplicablePositionClassificationId")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("ApplicableSkillLevel")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EffectiveTo")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDefaultForOrganisation")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PresetKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentFrameworkId");
+
+                    b.HasIndex("OrganisationId", "Code")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.HasIndex("OrganisationId", "IsActive");
+
+                    b.ToTable("TL_AssessmentFrameworks", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", b =>
+                {
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentFrameworkVersionId"));
+
+                    b.Property<bool>("AllowMissingSourceReweighting")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AllowNotApplicableReweighting")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("AssessmentFrameworkId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ExtremeHighRatingThreshold")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<decimal>("ExtremeLowRatingThreshold")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<decimal>("HighLowerThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("LowUpperThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("MaxRatingValue")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinimumEvaluatorSources")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinimumPeerRespondents")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("RequireCommentsForExtremeRatings")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("RequireEvidenceForExtremeRatings")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VersionNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentFrameworkVersionId");
+
+                    b.HasIndex("OrganisationId");
+
+                    b.HasIndex("AssessmentFrameworkId", "VersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentFrameworkVersions", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRating", b =>
+                {
+                    b.Property<long>("AssessmentRatingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("AssessmentRatingId"));
+
+                    b.Property<int>("AssessmentCriterionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentEvaluatorId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RatingState")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal?>("RatingValue")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentRatingId");
+
+                    b.HasIndex("AssessmentId");
+
+                    b.HasIndex("AssessmentEvaluatorId", "AssessmentCriterionId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_AssessmentRatings", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRatingDescription", b =>
+                {
+                    b.Property<int>("AssessmentRatingDescriptionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentRatingDescriptionId"));
+
+                    b.Property<int>("AssessmentCriterionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BehavioralAnchor")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RatingValue")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentRatingDescriptionId");
+
+                    b.HasIndex("AssessmentCriterionId", "RatingValue")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentRatingDescriptions", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRatingScale", b =>
+                {
+                    b.Property<int>("AssessmentRatingScaleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentRatingScaleId"));
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RatingValue")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequiresEvidence")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("RequiresJustification")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentRatingScaleId");
+
+                    b.HasIndex("AssessmentFrameworkVersionId", "RatingValue")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentRatingScales", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentScoreSnapshot", b =>
+                {
+                    b.Property<long>("ScoreSnapshotId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ScoreSnapshotId"));
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BoxNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CalculatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CalculatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CompletenessPercent")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<string>("ConfigurationJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CriterionBreakdownJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("EvidenceCoveragePercent")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("decimal(6,3)");
+
+                    b.Property<bool>("IsCalibrated")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MissingItemsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PerformanceBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("PerformanceScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("PotentialBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("PotentialScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.HasKey("ScoreSnapshotId");
+
+                    b.HasIndex("OrganisationId");
+
+                    b.HasIndex("AssessmentId", "CalculatedAtUtc");
+
+                    b.ToTable("TL_AssessmentScoreSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentSourceWeight", b =>
+                {
+                    b.Property<int>("AssessmentSourceWeightId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AssessmentSourceWeightId"));
+
+                    b.Property<int>("AssessmentFrameworkVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IncludeInNumericalScore")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsConfidentialSource")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MinimumRespondentCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PerformanceWeightPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("PotentialWeightPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssessmentSourceWeightId");
+
+                    b.HasIndex("AssessmentFrameworkVersionId", "SourceType")
+                        .IsUnique();
+
+                    b.ToTable("TL_AssessmentSourceWeights", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationAdjustment", b =>
+                {
+                    b.Property<int>("CalibrationAdjustmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CalibrationAdjustmentId"));
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("AssessmentCriterionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CalibrationSessionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Dimension")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OriginalValue")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime>("ProposedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ProposedByIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ProposedValue")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("SourceType")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CalibrationAdjustmentId");
+
+                    b.HasIndex("CalibrationSessionId");
+
+                    b.HasIndex("AssessmentId", "ApprovalStatus");
+
+                    b.ToTable("TL_CalibrationAdjustments", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationApproval", b =>
+                {
+                    b.Property<int>("CalibrationApprovalId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CalibrationApprovalId"));
+
+                    b.Property<int>("ApproverIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CalibrationAdjustmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("DecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("CalibrationApprovalId");
+
+                    b.HasIndex("CalibrationAdjustmentId");
+
+                    b.ToTable("TL_CalibrationApprovals", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationParticipant", b =>
+                {
+                    b.Property<int>("CalibrationParticipantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CalibrationParticipantId"));
+
+                    b.Property<int>("CalibrationSessionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ParticipantIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CalibrationParticipantId");
+
+                    b.HasIndex("CalibrationSessionId", "ParticipantIndividualId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_CalibrationParticipants", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationSession", b =>
+                {
+                    b.Property<int>("CalibrationSessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CalibrationSessionId"));
+
+                    b.Property<int>("AssessmentCycleId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ScheduledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CalibrationSessionId");
+
+                    b.HasIndex("OrganisationId", "AssessmentCycleId");
+
+                    b.ToTable("TL_CalibrationSessions", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCriticalPosition", b =>
+                {
+                    b.Property<int>("CriticalPositionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CriticalPositionId"));
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PositionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Rationale")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RiskLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CriticalPositionId");
+
+                    b.HasIndex("OrganisationId", "PositionId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_CriticalPositions", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentAction", b =>
+                {
+                    b.Property<int>("DevelopmentActionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DevelopmentActionId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("CompletionEvidence")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DevelopmentObjectiveId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LinkedProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LinkedTaskId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ProgressPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("TargetDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DevelopmentActionId");
+
+                    b.HasIndex("DevelopmentObjectiveId");
+
+                    b.ToTable("TL_DevelopmentActions", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentObjective", b =>
+                {
+                    b.Property<int>("DevelopmentObjectiveId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DevelopmentObjectiveId"));
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DevelopmentPlanId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ProgressPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("RequiredCompetency")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("SuccessCriteria")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DevelopmentObjectiveId");
+
+                    b.HasIndex("DevelopmentPlanId");
+
+                    b.ToTable("TL_DevelopmentObjectives", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentPlan", b =>
+                {
+                    b.Property<int>("DevelopmentPlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DevelopmentPlanId"));
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BoxNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CareerPathway")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAiAssisted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("JobId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MentorIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NextReviewDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ProgressPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int?>("ResponsibleSupervisorIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("TargetCompletionDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DevelopmentPlanId");
+
+                    b.HasIndex("AssessmentId");
+
+                    b.HasIndex("OrganisationId", "IndividualId", "Status");
+
+                    b.ToTable("TL_DevelopmentPlans", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentReview", b =>
+                {
+                    b.Property<int>("DevelopmentReviewId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DevelopmentReviewId"));
+
+                    b.Property<string>("Comments")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DevelopmentPlanId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ProgressPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime>("ReviewDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ReviewerIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DevelopmentReviewId");
+
+                    b.HasIndex("DevelopmentPlanId");
+
+                    b.ToTable("TL_DevelopmentReviews", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentMatrixCategory", b =>
+                {
+                    b.Property<int>("MatrixCategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MatrixCategoryId"));
+
+                    b.Property<string>("BadgeClass")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("BoxNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ColorHex")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MatrixConfigurationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PerformanceBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PotentialBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("RecommendedActionsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("MatrixCategoryId");
+
+                    b.HasIndex("MatrixConfigurationId", "BoxNumber")
+                        .IsUnique();
+
+                    b.ToTable("TL_MatrixCategories", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentMatrixConfiguration", b =>
+                {
+                    b.Property<int>("MatrixConfigurationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MatrixConfigurationId"));
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PerformanceHighLowerThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("PerformanceLowUpperThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("PotentialHighLowerThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("PotentialLowUpperThreshold")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("MatrixConfigurationId");
+
+                    b.HasIndex("OrganisationId", "VersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("TL_MatrixConfigurations", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentMatrixPlacement", b =>
+                {
+                    b.Property<int>("MatrixPlacementId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MatrixPlacementId"));
+
+                    b.Property<int>("AssessmentCycleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BoxNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCalibrated")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsFinal")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("JobId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganisationStructureId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PerformanceBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("PerformanceScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime>("PlacedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PotentialBand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("PotentialScorePercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("MatrixPlacementId");
+
+                    b.HasIndex("OrganisationId", "IndividualId");
+
+                    b.HasIndex("OrganisationId", "OrganisationStructureId");
+
+                    b.HasIndex("AssessmentCycleId", "IndividualId", "JobId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1 AND [IsActive] = 1");
+
+                    b.HasIndex("OrganisationId", "AssessmentCycleId", "BoxNumber");
+
+                    b.ToTable("TL_MatrixPlacements", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionCandidate", b =>
+                {
+                    b.Property<int>("SuccessionCandidateId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SuccessionCandidateId"));
+
+                    b.Property<decimal?>("CompetencyMatchPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DevelopmentRequirements")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("IndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("QualificationMatchPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("ReadinessStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("SuccessionPlanId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SuccessionCandidateId");
+
+                    b.HasIndex("SuccessionPlanId", "IndividualId")
+                        .IsUnique()
+                        .HasFilter("[IsValid] = 1");
+
+                    b.ToTable("TL_SuccessionCandidates", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionPlan", b =>
+                {
+                    b.Property<int>("SuccessionPlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SuccessionPlanId"));
+
+                    b.Property<int>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CriticalPositionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CurrentHolderIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int?>("OperationLogId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SuccessionPlanId");
+
+                    b.HasIndex("CriticalPositionId");
+
+                    b.HasIndex("OrganisationId", "CriticalPositionId");
+
+                    b.ToTable("TL_SuccessionPlans", (string)null);
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionReadinessAssessment", b =>
+                {
+                    b.Property<int>("ReadinessAssessmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ReadinessAssessmentId"));
+
+                    b.Property<DateTime>("AssessedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("AssessedByIndividualId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AssessmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Rationale")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ReadinessStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("SuccessionCandidateId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ReadinessAssessmentId");
+
+                    b.HasIndex("SuccessionCandidateId");
+
+                    b.ToTable("TL_SuccessionReadinessAssessments", (string)null);
                 });
 
             modelBuilder.Entity("ParentCalender", b =>
@@ -28752,6 +32013,41 @@ namespace HRM.Migrations
                     b.Navigation("ClearanceTemplate");
                 });
 
+            modelBuilder.Entity("HRM.Models.CommunicationAutomationRule", b =>
+                {
+                    b.HasOne("HRM.Models.CommunicationDestination", null)
+                        .WithMany()
+                        .HasForeignKey("CommunicationDestinationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationConsent", b =>
+                {
+                    b.HasOne("HRM.Models.CommunicationDestination", null)
+                        .WithMany()
+                        .HasForeignKey("CommunicationDestinationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HRM.Models.CommunicationMessage", b =>
+                {
+                    b.HasOne("HRM.Models.Job", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalJobId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HRM.Models.Request", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HRM.Models.CommunicationDestination", null)
+                        .WithMany()
+                        .HasForeignKey("CommunicationDestinationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("HRM.Models.DeductionAgreement", b =>
                 {
                     b.HasOne("HRM.Models.BusinessEntity", null)
@@ -29145,6 +32441,20 @@ namespace HRM.Migrations
                     b.Navigation("Slogan");
                 });
 
+            modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceActivationCode", b =>
+                {
+                    b.HasOne("HRM.Models.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HRM.Models.EdgeAttendance.EdgeAttendanceAgent", null)
+                        .WithMany()
+                        .HasForeignKey("UsedByEdgeAttendanceAgentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceAgent", b =>
                 {
                     b.HasOne("HRM.Models.Organisation", null)
@@ -29162,6 +32472,15 @@ namespace HRM.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("HRM.Models.EdgeAttendance.EdgeAttendanceAgent", null)
+                        .WithMany()
+                        .HasForeignKey("EdgeAttendanceAgentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HRM.Models.EdgeAttendance.EdgeAttendanceConnectorCommand", b =>
+                {
                     b.HasOne("HRM.Models.EdgeAttendance.EdgeAttendanceAgent", null)
                         .WithMany()
                         .HasForeignKey("EdgeAttendanceAgentId")
@@ -29526,6 +32845,76 @@ namespace HRM.Migrations
                         .HasConstraintName("FK_GroupTypes_Organisations");
 
                     b.Navigation("OrganisationBusinessEntity");
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskAttachment", b =>
+                {
+                    b.HasOne("HRM.Models.HelpdeskMessage", "Message")
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HRM.Models.HelpdeskTicket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HRM.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskMessage", b =>
+                {
+                    b.HasOne("HRM.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HRM.Models.HelpdeskTicket", "Ticket")
+                        .WithMany("Messages")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskOrganisationAccess", b =>
+                {
+                    b.HasOne("HRM.Models.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HRM.Models.HelpdeskTicket", b =>
+                {
+                    b.HasOne("HRM.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedAgentUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HRM.Models.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HRM.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequesterUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HRM.Models.Idcard", b =>
@@ -30144,6 +33533,14 @@ namespace HRM.Migrations
                     b.Navigation("Request");
                 });
 
+            modelBuilder.Entity("HRM.Models.Leadership.LeadershipAppointingAuthority", b =>
+                {
+                    b.HasOne("HRM.Models.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedOrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("HRM.Models.Leadership.LeadershipAppointment", b =>
                 {
                     b.HasOne("HRM.Models.Organisation", null)
@@ -30151,23 +33548,31 @@ namespace HRM.Migrations
                         .HasForeignKey("AdministrativeOrganisationId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HRM.Models.Leadership.LeadershipAppointingAuthority", null)
+                        .WithMany()
+                        .HasForeignKey("AppointingAuthorityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HRM.Models.Organisation", null)
                         .WithMany()
                         .HasForeignKey("AppointingOrganisationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("HRM.Models.Individual", null)
                         .WithMany()
                         .HasForeignKey("IndividualId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("HRM.Models.Leadership.LeadershipAppointmentType", null)
                         .WithMany()
                         .HasForeignKey("LeadershipAppointmentTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("HRM.Models.Leadership.LeadershipPerson", null)
+                        .WithMany()
+                        .HasForeignKey("LeadershipPersonId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("HRM.Models.OperationLog", null)
                         .WithMany()
@@ -30263,6 +33668,14 @@ namespace HRM.Migrations
                         .HasForeignKey("LeadershipAppointmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HRM.Models.Leadership.LeadershipPerson", b =>
+                {
+                    b.HasOne("HRM.Models.Individual", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedIndividualId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("HRM.Models.Leaf", b =>
@@ -31708,35 +35121,49 @@ namespace HRM.Migrations
 
             modelBuilder.Entity("HRM.Models.ProjectTask", b =>
                 {
+                    b.HasOne("HRM.Models.ProjectTask", "ParentTask")
+                        .WithMany("SubTasks")
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HRM.Models.Project", "Project")
                         .WithMany("Tasks")
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("HRM.Models.ProjectTask", "ParentTask")
-                        .WithMany("SubTasks")
-                        .HasForeignKey("ParentTaskId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("ParentTask");
+
                     b.Navigation("Project");
                 });
 
             modelBuilder.Entity("HRM.Models.ProjectTaskComment", b =>
                 {
                     b.HasOne("HRM.Models.ProjectTask", "Task")
-                        .WithMany("Comments").HasForeignKey("TaskId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                        .WithMany("Comments")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Task");
                 });
 
             modelBuilder.Entity("HRM.Models.ProjectTaskDependency", b =>
                 {
                     b.HasOne("HRM.Models.ProjectTask", "DependsOnTask")
-                        .WithMany("DependentTasks").HasForeignKey("DependsOnTaskId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .WithMany("DependentTasks")
+                        .HasForeignKey("DependsOnTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("HRM.Models.ProjectTask", "Task")
-                        .WithMany("Dependencies").HasForeignKey("TaskId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                        .WithMany("Dependencies")
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("DependsOnTask");
+
                     b.Navigation("Task");
                 });
 
@@ -32496,6 +35923,15 @@ namespace HRM.Migrations
                     b.Navigation("VerifiedByIndividual");
 
                     b.Navigation("WorkHandover");
+                });
+
+            modelBuilder.Entity("HRM.Models.Signatures.DocumentSignature", b =>
+                {
+                    b.HasOne("HRM.Models.Organisation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HRM.Models.Staff", b =>
@@ -34863,6 +38299,212 @@ namespace HRM.Migrations
                     b.Navigation("WorkflowDefinition");
                 });
 
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterion", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", "FrameworkVersion")
+                        .WithMany("Criteria")
+                        .HasForeignKey("AssessmentFrameworkVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FrameworkVersion");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterionWeight", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterion", "Criterion")
+                        .WithMany()
+                        .HasForeignKey("AssessmentCriterionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", "FrameworkVersion")
+                        .WithMany("CriterionWeights")
+                        .HasForeignKey("AssessmentFrameworkVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Criterion");
+
+                    b.Navigation("FrameworkVersion");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCycleEmployee", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentCycle", "Cycle")
+                        .WithMany("Employees")
+                        .HasForeignKey("AssessmentCycleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cycle");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentEvaluator", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessment", "Assessment")
+                        .WithMany("Evaluators")
+                        .HasForeignKey("AssessmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assessment");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentEvidence", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessment", "Assessment")
+                        .WithMany("Evidence")
+                        .HasForeignKey("AssessmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assessment");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentFramework", "Framework")
+                        .WithMany("Versions")
+                        .HasForeignKey("AssessmentFrameworkId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Framework");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRating", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessment", "Assessment")
+                        .WithMany("Ratings")
+                        .HasForeignKey("AssessmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assessment");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRatingDescription", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterion", "Criterion")
+                        .WithMany("RatingDescriptions")
+                        .HasForeignKey("AssessmentCriterionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Criterion");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentRatingScale", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", "FrameworkVersion")
+                        .WithMany("RatingScales")
+                        .HasForeignKey("AssessmentFrameworkVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FrameworkVersion");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentSourceWeight", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", "FrameworkVersion")
+                        .WithMany("SourceWeights")
+                        .HasForeignKey("AssessmentFrameworkVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FrameworkVersion");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationAdjustment", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentCalibrationSession", "Session")
+                        .WithMany("Adjustments")
+                        .HasForeignKey("CalibrationSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationParticipant", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentCalibrationSession", "Session")
+                        .WithMany("Participants")
+                        .HasForeignKey("CalibrationSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentAction", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentDevelopmentObjective", "Objective")
+                        .WithMany("Actions")
+                        .HasForeignKey("DevelopmentObjectiveId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Objective");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentObjective", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentDevelopmentPlan", "Plan")
+                        .WithMany("Objectives")
+                        .HasForeignKey("DevelopmentPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentReview", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentDevelopmentPlan", "Plan")
+                        .WithMany("Reviews")
+                        .HasForeignKey("DevelopmentPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentMatrixCategory", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentMatrixConfiguration", "MatrixConfiguration")
+                        .WithMany("Categories")
+                        .HasForeignKey("MatrixConfigurationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MatrixConfiguration");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionCandidate", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentSuccessionPlan", "Plan")
+                        .WithMany("Candidates")
+                        .HasForeignKey("SuccessionPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionPlan", b =>
+                {
+                    b.HasOne("HRM.TalentManagement.Domain.Entities.TalentCriticalPosition", "CriticalPosition")
+                        .WithMany("Plans")
+                        .HasForeignKey("CriticalPositionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CriticalPosition");
+                });
+
             modelBuilder.Entity("ParentCalender", b =>
                 {
                     b.HasOne("HRM.Models.Archives.Calendar", null)
@@ -35452,6 +39094,11 @@ namespace HRM.Migrations
                     b.Navigation("Groups");
                 });
 
+            modelBuilder.Entity("HRM.Models.HelpdeskTicket", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("HRM.Models.IdcardState", b =>
                 {
                     b.Navigation("Idcards");
@@ -36016,8 +39663,11 @@ namespace HRM.Migrations
             modelBuilder.Entity("HRM.Models.ProjectTask", b =>
                 {
                     b.Navigation("Comments");
+
                     b.Navigation("Dependencies");
+
                     b.Navigation("DependentTasks");
+
                     b.Navigation("SubTasks");
                 });
 
@@ -36337,6 +39987,75 @@ namespace HRM.Migrations
             modelBuilder.Entity("HRM.Models.Workflow.WfWorkflowStage", b =>
                 {
                     b.Navigation("Approvers");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessment", b =>
+                {
+                    b.Navigation("Evaluators");
+
+                    b.Navigation("Evidence");
+
+                    b.Navigation("Ratings");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCriterion", b =>
+                {
+                    b.Navigation("RatingDescriptions");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentCycle", b =>
+                {
+                    b.Navigation("Employees");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentFramework", b =>
+                {
+                    b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentAssessmentFrameworkVersion", b =>
+                {
+                    b.Navigation("Criteria");
+
+                    b.Navigation("CriterionWeights");
+
+                    b.Navigation("RatingScales");
+
+                    b.Navigation("SourceWeights");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCalibrationSession", b =>
+                {
+                    b.Navigation("Adjustments");
+
+                    b.Navigation("Participants");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentCriticalPosition", b =>
+                {
+                    b.Navigation("Plans");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentObjective", b =>
+                {
+                    b.Navigation("Actions");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentDevelopmentPlan", b =>
+                {
+                    b.Navigation("Objectives");
+
+                    b.Navigation("Reviews");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentMatrixConfiguration", b =>
+                {
+                    b.Navigation("Categories");
+                });
+
+            modelBuilder.Entity("HRM.TalentManagement.Domain.Entities.TalentSuccessionPlan", b =>
+                {
+                    b.Navigation("Candidates");
                 });
 #pragma warning restore 612, 618
         }

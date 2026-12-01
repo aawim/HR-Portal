@@ -135,21 +135,22 @@
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">2. Appointment</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">Record the person and official appointment letter. The appointing organisation issues the appointment; the administrative organisation handles the officer’s own HR record.</p>
+                    <p class="mt-0.5 text-xs text-slate-500">Record an appointed person and appointing authority independently of staff accounts and organisations.</p>
                 </div>
                 <div class="grid gap-3 md:grid-cols-2">
                     <label class="block text-xs font-medium text-slate-700">
                         Appointed Person
-                        <select class="@InputClass" @bind="appointment.IndividualId">
+                        <select class="@InputClass" @bind="appointment.LeadershipPersonId">
                             <option value="0">-- Select appointed person --</option>
                             @if (configuration is not null)
                             {
-                                @foreach (var option in configuration.People)
+                                @foreach (var option in configuration.LeadershipPeople)
                                 {
                                     <option value="@option.Id">@option.Name</option>
                                 }
                             }
                         </select>
+                        <button type="button" class="mt-1 text-xs font-semibold text-blue-700" @onclick="() => showPersonEditor = !showPersonEditor">+ Add appointed person</button>
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Appointment Type
@@ -166,16 +167,17 @@
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Appointing Authority
-                        <select class="@InputClass" @bind="appointment.AppointingOrganisationId">
+                        <select class="@InputClass" @bind="appointment.AppointingAuthorityId">
                             <option value="0">-- Select appointing authority --</option>
                             @if (configuration is not null)
                             {
-                                @foreach (var option in configuration.Organisations)
+                                @foreach (var option in configuration.AppointingAuthorities)
                                 {
                                     <option value="@option.Id">@option.Name</option>
                                 }
                             }
                         </select>
+                        <button type="button" class="mt-1 text-xs font-semibold text-blue-700" @onclick="() => showAuthorityEditor = !showAuthorityEditor">+ Add appointing authority</button>
                     </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Administrative / Employing Organisation
@@ -207,6 +209,25 @@
                         <input class="@InputClass" type="date" @bind="appointment.EffectiveTo" />
                     </label>
                 </div>
+                @if (showPersonEditor)
+                {
+                    <div class="rounded-xl border border-blue-100 bg-blue-50 p-3 grid gap-3 md:grid-cols-2">
+                        <label class="text-xs font-medium text-slate-700">Full Name<input class="@InputClass" @bind="person.FullName" /></label>
+                        <label class="text-xs font-medium text-slate-700">Identifier (optional)<input class="@InputClass" @bind="person.Identifier" /></label>
+                        <label class="text-xs font-medium text-slate-700">Email (optional)<input class="@InputClass" type="email" @bind="person.Email" /></label>
+                        <label class="text-xs font-medium text-slate-700">Link HR person (optional)<select class="@InputClass" @bind="person.LinkedIndividualId"><option value="">-- No HR record --</option>@if(configuration is not null){@foreach(var option in configuration.People){<option value="@option.Id">@option.Name</option>}}</select></label>
+                        <div class="md:col-span-2 flex justify-end"><button type="button" class="app-button app-button-primary app-button-sm" @onclick="SavePersonAsync">Save Person</button></div>
+                    </div>
+                }
+                @if (showAuthorityEditor)
+                {
+                    <div class="rounded-xl border border-blue-100 bg-blue-50 p-3 grid gap-3 md:grid-cols-2">
+                        <label class="text-xs font-medium text-slate-700">Authority Name<input class="@InputClass" @bind="authority.Name" placeholder="e.g. President's Office" /></label>
+                        <label class="text-xs font-medium text-slate-700">Authority Type<input class="@InputClass" @bind="authority.AuthorityType" placeholder="Office, Council, Board" /></label>
+                        <label class="text-xs font-medium text-slate-700 md:col-span-2">Link organisation (optional)<select class="@InputClass" @bind="authority.LinkedOrganisationId"><option value="">-- Independent authority --</option>@if(configuration is not null){@foreach(var option in configuration.Organisations){<option value="@option.Id">@option.Name</option>}}</select></label>
+                        <div class="md:col-span-2 flex justify-end"><button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveAuthorityAsync">Save Authority</button></div>
+                    </div>
+                }
                 <div class="flex justify-end">
                     <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveAppointmentAsync">Save Appointment</button>
                 </div>
@@ -251,6 +272,14 @@
                             }
                         </select>
                     </label>
+                    <label class="block text-xs font-medium text-slate-700 md:col-span-2">
+                        Organisation Responsibility
+                        <select class="@InputClass" @bind="responsibility.RelationshipType">
+                            <option value="">-- Select responsibility type --</option>
+                            @if (configuration is not null) { @foreach (var option in configuration.ResponsibilityTypes) { <option value="@option.Name">@option.Name</option> } }
+                        </select>
+                        <button type="button" class="mt-1 text-xs font-semibold text-blue-700" @onclick="() => showResponsibilityTypeEditor = !showResponsibilityTypeEditor">+ Configure responsibility type</button>
+                    </label>
                     <label class="block text-xs font-medium text-slate-700">
                         Starts
                         <input class="@InputClass" type="date" @bind="responsibility.EffectiveFrom" />
@@ -260,6 +289,14 @@
                         <input class="@InputClass" type="date" @bind="responsibility.EffectiveTo" />
                     </label>
                 </div>
+                @if (showResponsibilityTypeEditor)
+                {
+                    <div class="rounded-xl border border-blue-100 bg-blue-50 p-3 grid gap-3 md:grid-cols-2">
+                        <label class="text-xs font-medium text-slate-700">Type Name<input class="@InputClass" @bind="responsibilityType.Name" /></label>
+                        <label class="text-xs font-medium text-slate-700">Description<input class="@InputClass" @bind="responsibilityType.Description" /></label>
+                        <div class="md:col-span-2 flex justify-end"><button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveResponsibilityTypeAsync">Save Type</button></div>
+                    </div>
+                }
                 <div class="flex justify-end">
                     <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveResponsibilityAsync">Add Responsibility</button>
                 </div>
@@ -268,7 +305,7 @@
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">4. Authority Grant</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">Assign one specific permission for that responsibility; responsibility alone does not grant approval access.</p>
+                    <p class="mt-0.5 text-xs text-slate-500">Select one or more global permissions. The list is not limited by the organisation’s current permission setup.</p>
                 </div>
                 <div class="grid gap-3 md:grid-cols-2">
                     <label class="block text-xs font-medium text-slate-700 md:col-span-2">
@@ -284,19 +321,10 @@
                             }
                         </select>
                     </label>
-                    <label class="block text-xs font-medium text-slate-700 md:col-span-2">
-                        Permission
-                        <select class="@InputClass" @bind="grant.PermissionCode">
-                            <option value="">-- Select permission --</option>
-                            @if (configuration is not null)
-                            {
-                                @foreach (var option in configuration.Permissions)
-                                {
-                                    <option value="@option.Code">@option.Name</option>
-                                }
-                            }
-                        </select>
-                    </label>
+                    <div class="md:col-span-2 rounded-lg border border-slate-200 p-3">
+                        <div class="flex items-center justify-between gap-3"><span class="text-xs font-medium text-slate-700">Permissions (@selectedPermissionCodes.Count selected)</span><button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => showPermissionModal = true">Select Permissions</button></div>
+                        @if(selectedPermissionCodes.Count>0){<p class="mt-2 text-xs text-slate-500">@string.Join(", ", selectedPermissionCodes)</p>}
+                    </div>
                     <label class="block text-xs font-medium text-slate-700">
                         Valid From
                         <input class="@InputClass" type="date" @bind="grant.ValidFrom" />
@@ -307,7 +335,7 @@
                     </label>
                 </div>
                 <div class="flex justify-end">
-                    <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveGrantAsync">Add Authority Grant</button>
+                    <button type="button" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors" @onclick="SaveGrantsAsync">Add Permission Grants</button>
                 </div>
             </div>
 
@@ -438,6 +466,30 @@
     </div>
 </section>
 
+@if (showPermissionModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="permission-modal-title">
+        <div class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <div><h2 id="permission-modal-title" class="text-base font-bold text-slate-900">Select permissions</h2><p class="text-xs text-slate-500">Global account permissions available to leadership positions.</p></div>
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => showPermissionModal = false">Close</button>
+            </div>
+            <div class="border-b border-slate-200 p-4"><input class="@InputClass" @bind="permissionSearch" @bind:event="oninput" placeholder="Search permission name or code" /></div>
+            <div class="min-h-0 flex-1 overflow-y-auto p-4 space-y-2">
+                @if (FilteredPermissions.Count == 0) { <p class="py-6 text-center text-sm text-slate-500">No permissions found.</p> }
+                @foreach (var option in FilteredPermissions)
+                {
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
+                        <input type="checkbox" class="mt-0.5 h-4 w-4" checked="@selectedPermissionCodes.Contains(option.Code)" @onchange="e => TogglePermission(option.Code, e.Value as bool? == true)" />
+                        <span><span class="block text-sm font-semibold text-slate-800">@option.Name</span><span class="block text-xs text-slate-500">@option.Code</span></span>
+                    </label>
+                }
+            </div>
+            <div class="flex justify-end border-t border-slate-200 px-5 py-4"><button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => showPermissionModal = false">Use @selectedPermissionCodes.Count Permissions</button></div>
+        </div>
+    </div>
+}
+
 @code {
     private const string InputClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
     [Parameter] public bool Embedded { get; set; }
@@ -451,10 +503,20 @@
     private string selectedTypeTemplate = string.Empty;
     private bool canManageTypes;
     private LeadershipAppointmentInput appointment = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
+    private LeadershipPersonInput person = new();
+    private LeadershipAppointingAuthorityInput authority = new();
+    private LeadershipResponsibilityTypeInput responsibilityType = new();
+    private bool showPersonEditor;
+    private bool showAuthorityEditor;
+    private bool showResponsibilityTypeEditor;
+    private bool showPermissionModal;
+    private string permissionSearch = string.Empty;
+    private readonly HashSet<string> selectedPermissionCodes = new(StringComparer.OrdinalIgnoreCase);
     private LeadershipResponsibilityInput responsibility = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipAuthorityGrantInput grant = new() { ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipDelegationInput delegation = new() { ValidFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
     private LeadershipAttendancePolicyInput policy = new() { EffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow) };
+    private IReadOnlyList<LeadershipPermissionOption> FilteredPermissions => configuration?.Permissions.Where(x => string.IsNullOrWhiteSpace(permissionSearch) || x.Name.Contains(permissionSearch, StringComparison.OrdinalIgnoreCase) || x.Code.Contains(permissionSearch, StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
     private static readonly string[] StandardAppointmentTypes =
     [
         "Minister",
@@ -540,8 +602,23 @@
     }
     private void ApplyTypeTemplate(){if(!string.IsNullOrWhiteSpace(selectedTypeTemplate)){type.Name=selectedTypeTemplate;if(string.IsNullOrWhiteSpace(type.Description))type.Description=$"{selectedTypeTemplate} leadership appointment.";}}
     private Task SaveAppointmentAsync() => Run(() => Administration.SaveAppointmentAsync(appointment));
+    private async Task SavePersonAsync(){await Run(()=>Administration.SaveLeadershipPersonAsync(person));if(message is not null){person=new();showPersonEditor=false;}}
+    private async Task SaveAuthorityAsync(){await Run(()=>Administration.SaveAppointingAuthorityAsync(authority));if(message is not null){authority=new();showAuthorityEditor=false;}}
+    private async Task SaveResponsibilityTypeAsync(){await Run(()=>Administration.SaveResponsibilityTypeAsync(responsibilityType));if(message is not null){responsibilityType=new();showResponsibilityTypeEditor=false;}}
     private Task SaveResponsibilityAsync() => Run(() => Administration.AddResponsibilityAsync(responsibility));
-    private Task SaveGrantAsync() => Run(() => Administration.AddAuthorityGrantAsync(grant));
+    private void TogglePermission(string code,bool selected){if(selected)selectedPermissionCodes.Add(code);else selectedPermissionCodes.Remove(code);}
+    private async Task SaveGrantsAsync()
+    {
+        if(selectedPermissionCodes.Count==0){error="Select at least one permission.";return;}
+        foreach(var code in selectedPermissionCodes.ToArray())
+        {
+            grant.PermissionCode=code;
+            await Run(()=>Administration.AddAuthorityGrantAsync(grant));
+            if(error is not null)return;
+        }
+        selectedPermissionCodes.Clear();
+        message="Permission grants saved.";
+    }
     private Task SaveDelegationAsync() => Run(() => Administration.AddDelegationAsync(delegation));
     private Task SavePolicyAsync() => Run(() => Administration.SaveAttendancePolicyAsync(policy));
 }
