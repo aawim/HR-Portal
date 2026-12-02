@@ -33,7 +33,7 @@ public sealed partial class StaffPositionManagementService(IDbContextFactory<Hrm
     }
 
     private static IQueryable<Position> Available(HrmTeContext db, int org) => db.Positions.Where(p =>
-        p.IsActive != false && (p.OrganisationId == org || p.IsGlobal || p.OrganisationId == null &&
+        p.IsActive != false && p.PositionMatrixId.HasValue && (p.OrganisationId == org || p.IsGlobal || p.OrganisationId == null &&
             db.JobPositions.Any(a => a.PositionId == p.PositionId && a.Job.OrganisationID == org)));
 
     public async Task<Data> LoadAsync(int staffId)
@@ -56,9 +56,18 @@ public sealed partial class StaffPositionManagementService(IDbContextFactory<Hrm
                 a.FromDate, a.ToDate, a.JobPositionStateId, a.JobPositionState.StateName, a.OperationLogId)).ToListAsync();
         var payByPosition=new Dictionary<int,HRM.Application.Contracts.Pages.PositionPayInfo?>();
         var allPositionIds=positions.Select(x=>x.Id).Concat(assignments.Select(x=>x.PositionId)).Distinct().ToArray();
+        var positionFrameworks = await db.Positions.AsNoTracking()
+            .Where(x => allPositionIds.Contains(x.PositionId))
+            .Select(x => new { x.PositionId, x.PositionFrameworkId, x.PositionMatrixId })
+            .ToDictionaryAsync(x => x.PositionId);
         var matrixPositions=(await db.Positions.Where(x=>allPositionIds.Contains(x.PositionId)&&x.PositionMatrixId.HasValue).Select(x=>x.PositionId).ToListAsync()).ToHashSet();
         foreach(var positionId in allPositionIds)payByPosition[positionId]=matrixPositions.Contains(positionId)?await PositionMatrixAssignments.SummaryAsync(db,positionId):null;
         positions=positions.Select(x=>x with{Pay=payByPosition[x.Id]}).ToList();
+        assignments = assignments.Select(x => x with
+        {
+            FrameworkId = positionFrameworks.TryGetValue(x.PositionId, out var position) ? position.PositionFrameworkId : null,
+            MatrixId = positionFrameworks.TryGetValue(x.PositionId, out position) ? position.PositionMatrixId : null
+        }).ToList();
         var changes = await db.StaffPositionChangeRequests.AsNoTracking()
             .Where(r => r.IndividualId == staffId && r.OrganisationId == org && r.OriginalJson != null &&
                 (!r.Request.RequestState.IsFinalState || r.ChangeKind == "Remove" && r.Request.RequestStateId == 4))
@@ -139,8 +148,12 @@ public sealed partial class StaffPositionManagementService(IDbContextFactory<Hrm
             throw new InvalidOperationException("The end date must be after the start date.");
         if(db.Database.IsSqlServer())await db.Database.ExecuteSqlInterpolatedAsync($"DECLARE @result int; EXEC @result=sys.sp_getapplock @Resource={"HRM.StaffPosition:"+org+":"+staffId}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=5000; IF @result<0 THROW 51064,'Staff position requests are busy. Please try again.',1;");
         var job = await db.Jobs.Include(j => j.JobType).SingleOrDefaultAsync(j => j.JobId == jobId && j.IndividualID == staffId && j.OrganisationID == org);
-        if (job == null || job.JobStateId != 4)
-            throw new InvalidOperationException("Select an approved employment record in the current organisation.");
+        if (job == null)
+            throw new InvalidOperationException("The selected employment record is not available in the current organisation. Refresh the staff workspace and select an active employment record.");
+        if (job.JobStateId != 4)
+            throw new InvalidOperationException("The selected employment record is not approved. Position changes can only be submitted against an approved employment record.");
+        if (job.TerminatedDate.HasValue && job.TerminatedDate.Value.Date <= DateTime.UtcNow.AddHours(5).Date)
+            throw new InvalidOperationException("The selected employment has ended. Create or select an active employment record before managing positions.");
         if (from < job.JoinedDate.Date || job.TerminatedDate.HasValue && (!to.HasValue || to.Value > job.TerminatedDate.Value.Date))
             throw new InvalidOperationException("The position dates must fall within the employment period.");
         HRM.Models.JobPosition? existing = null;

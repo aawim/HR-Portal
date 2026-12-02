@@ -11,6 +11,7 @@ public sealed record PositionMatrixOption(int Id,string Name,decimal BasicSalary
     public int AvailableSlots {get;init;}
     public DateTime EffectiveFrom {get;init;}
     public DateTime? EffectiveTo {get;init;}
+    public int? SourcePositionId {get;init;}
 }
 public sealed record UpdatePositionMatrixInput(int PositionMatrixId,int ApprovedSlots,DateTime? EffectiveTo,string ChangeReason);
 public sealed record PositionLookup(int Id,string Name);

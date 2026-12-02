@@ -4,8 +4,8 @@
 
 <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-4">
     <div class="border-b border-slate-100 pb-3">
-        <h3 class="text-sm font-bold text-slate-900">Create Position From Job Matrix</h3>
-        <p class="text-xs text-slate-500">Link positions to a Government Job Matrix and configure staffing slots.</p>
+        <h3 class="text-sm font-bold text-slate-900">@(IsGovernment ? "Create Position From Job Matrix" : "Create Position Matrix From Catalog")</h3>
+        <p class="text-xs text-slate-500">@(IsGovernment ? "Link positions to a Government Job Matrix and configure staffing slots." : "Choose a Legacy or Custom catalog position, then create its approved vacant slots.")</p>
     </div>
 
     @if (error != null)
@@ -19,6 +19,8 @@
     @if (data?.CanManagePositions == true)
     {
         <fieldset disabled="@busy" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            @if (IsGovernment)
+            {
             <div class="md:col-span-2">
                 <label class="block text-xs font-medium text-slate-700 p-1">Job Matrix <span class="text-rose-500">*</span></label>
                 <select @bind="matrixId" @bind:after="ChangeMatrix" class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -31,7 +33,25 @@
                     }
                 </select>
             </div>
+            }
+            else
+            {
+            <div class="md:col-span-3">
+                <label class="block text-xs font-medium text-slate-700 p-1">Catalog Position <span class="text-rose-500">*</span></label>
+                <select @bind="sourcePositionId" class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <option value="0">Select an existing position</option>
+                    @foreach (var p in data.PositionSources.OrderBy(x => x.Name)) { <option value="@p.Id">@p.Name</option> }
+                </select>
+                @if (IsCustom)
+                {
+                    <input @bind="customPositionName" maxlength="250" placeholder="Or enter a new custom position name"
+                           class="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                }
+            </div>
+            }
 
+            @if (IsGovernment)
+            {
             <div>
                 <label class="block text-xs font-medium text-slate-700 p-1">Allowed Title <span class="text-rose-500">*</span></label>
                 <select @bind="titleId" class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -45,7 +65,10 @@
                     }
                 </select>
             </div>
+            }
 
+            @if (IsGovernment)
+            {
             <div>
                 <label class="block text-xs font-medium text-slate-700 p-1">Job Matrix Step <span class="text-rose-500">*</span></label>
                 <select @bind="stepId" class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -53,6 +76,7 @@
                     @if (Selected != null) { @foreach (var step in Selected.Steps.Where(x => x.Active)) { <option value="@step.Id">Step @step.Number · Salary @step.BasicSalary.ToString("N2") · Job Allowance @step.JobAllowance.ToString("N2")</option> } }
                 </select>
             </div>
+            }
 
             <div>
                 <label class="block text-xs font-medium text-slate-700 p-1">Approved Staffing Slots <span class="text-rose-500">*</span></label>
@@ -72,7 +96,7 @@
             <div class="md:col-span-3 flex justify-end pt-2 border-t border-slate-100">
                 <button type="button"
                         class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                        disabled="@(Selected?.Active != true || titleId == 0 || stepId == 0 || busy)"
+                        disabled="@(IsGovernment ? Selected?.Active != true || titleId == 0 || stepId == 0 || busy : (sourcePositionId == 0 && string.IsNullOrWhiteSpace(customPositionName)) || busy)"
                         @onclick="Save">
                     <span>＋</span>
                     <span>Create @slots Position(s)</span>
@@ -80,7 +104,7 @@
             </div>
         </fieldset>
 
-        @if (!data.Matrices.Any(x => x.FrameworkId == FrameworkId))
+        @if (IsGovernment && !data.Matrices.Any(x => x.FrameworkId == FrameworkId))
         {
             <div class="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
                 No Job Matrices are configured for this framework.
@@ -137,11 +161,15 @@
     private bool busy;
     private string? error;
     private int previousFramework = -1, previousInitialMatrix, matrixId, titleId, stepId, slots = 1;
+    private int sourcePositionId;
+    private string? customPositionName;
     private DateTime from = DateTime.UtcNow.AddHours(5).Date;
     private DateTime? to;
 
     private JobMatrixRow? Selected => data?.Matrices.FirstOrDefault(x => x.Id == matrixId);
     private MatrixStepOption? SelectedStep => Selected?.Steps.FirstOrDefault(x => x.Id == stepId);
+    private bool IsGovernment => string.Equals(data?.Frameworks.FirstOrDefault(x => x.Id == FrameworkId)?.Code, "NEW_PAY_FRAMEWORK", StringComparison.OrdinalIgnoreCase);
+    private bool IsCustom => string.Equals(data?.Frameworks.FirstOrDefault(x => x.Id == FrameworkId)?.Code, "CUSTOM", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -152,6 +180,8 @@
             {
                 matrixId = 0;
                 titleId = 0;
+                sourcePositionId = 0;
+                customPositionName = null;
                 error = null;
                 previousFramework = FrameworkId;
             }
@@ -185,7 +215,7 @@
         busy = true; error = null;
         try
         {
-            var result = await Service.CreatePositionMatrixAsync(new(matrixId, titleId, slots, from, to, stepId));
+            var result = await Service.CreatePositionMatrixAsync(new(matrixId, titleId, slots, from, to, stepId){FrameworkId=FrameworkId,SourcePositionId=sourcePositionId>0?sourcePositionId:null,CustomPositionName=customPositionName});
             if (result.Success)
             {
                 Toasts.Success(result.Message);

@@ -982,7 +982,9 @@
         }
     }
     private IReadOnlyList<Assignment> ActiveAssignments =>
-        data == null ? [] : data.Assignments.Where(IsActivePosition).ToList();
+        data == null ? [] : data.Assignments
+            .Where(a => data.Jobs.Any(job => job.Id == a.JobId) && IsActivePosition(a))
+            .ToList();
 
     private void New()
     {
@@ -1003,9 +1005,10 @@
         }
         attachingContractFor = null;
         requestingUnlockFor = null;
-        selectedFrameworkId=selectedMatrixId=0;
+        selectedFrameworkId = change ? item.FrameworkId ?? 0 : 0;
+        selectedMatrixId = change ? item.MatrixId ?? 0 : 0;
         terminationRequestTypeId=null;original = item; changing = change; ending = end; editing = true; message = null;
-        jobMatrixStepId=null;jobId = item.JobId; positionId = change ? 0 : item.PositionId;
+        jobMatrixStepId = change ? item.Pay?.SelectedStepId : null; jobId = item.JobId; positionId = change ? 0 : item.PositionId;
         from = change ? (Today > item.From.Date ? Today : item.From.Date.AddDays(1)) : item.From;
         to = end ? (Today >= item.From.Date ? Today : item.From.Date) : change ? null : item.To; reason = "";
     }

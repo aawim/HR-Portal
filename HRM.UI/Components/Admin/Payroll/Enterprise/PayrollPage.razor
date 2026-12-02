@@ -888,7 +888,16 @@
                                     int idx = i;
                                     <tr>
                                         <td class="p-1.5"><input type="number" step="1000" min="0" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" @bind="row.MinAmount" /></td>
-                                        <td class="p-1.5"><input type="number" step="1000" min="0" placeholder="Unlimited" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" @bind="row.MaxAmount" /></td>
+                                        <td class="p-1.5">
+                                            @if (idx == configTaxBrackets.Count - 1)
+                                            {
+                                                <input type="text" value="Unlimited" readonly class="w-full rounded border border-slate-200 bg-slate-100 px-2 py-1 text-xs text-slate-500" aria-label="Final bracket has no upper limit" />
+                                            }
+                                            else
+                                            {
+                                                <input type="number" step="1000" min="0" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" @bind="row.MaxAmount" />
+                                            }
+                                        </td>
                                         <td class="p-1.5"><input type="number" step="0.5" min="0" max="100" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" @bind="row.RatePercentage" /></td>
                                         <td class="p-1.5 text-right">
                                             <button type="button" class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100" @onclick="() => RemoveTaxBracket(idx)">Remove</button>
@@ -1512,8 +1521,24 @@
     ];
 
     private void ResetMaldivesTaxBrackets() => configTaxBrackets = DefaultEditableBrackets();
-    private void AddTaxBracket() => configTaxBrackets.Add(new EditableTaxBracket { MinAmount = configTaxBrackets.LastOrDefault()?.MaxAmount ?? 0m, MaxAmount = null, RatePercentage = 0m });
-    private void RemoveTaxBracket(int idx) { if (idx >= 0 && idx < configTaxBrackets.Count) configTaxBrackets.RemoveAt(idx); }
+    private void AddTaxBracket()
+    {
+        var final = configTaxBrackets.LastOrDefault();
+        if (final == null)
+        {
+            configTaxBrackets.Add(new EditableTaxBracket { MinAmount = 0m, MaxAmount = null, RatePercentage = 0m });
+            return;
+        }
+        var nextMinimum = final.MinAmount + 1000m;
+        final.MaxAmount = nextMinimum;
+        configTaxBrackets.Add(new EditableTaxBracket { MinAmount = nextMinimum, MaxAmount = null, RatePercentage = final.RatePercentage });
+    }
+    private void RemoveTaxBracket(int idx)
+    {
+        if (idx < 0 || idx >= configTaxBrackets.Count || configTaxBrackets.Count <= 1) return;
+        configTaxBrackets.RemoveAt(idx);
+        configTaxBrackets[^1].MaxAmount = null;
+    }
 
     private int newPeriodYear = DateTime.UtcNow.Year;
     private int newPeriodMonth = DateTime.UtcNow.Month;
@@ -1724,6 +1749,7 @@
                     configTaxBrackets = payrollConfig.TaxBrackets is { Count: > 0 }
                         ? payrollConfig.TaxBrackets.Select(b => new EditableTaxBracket { MinAmount = b.MinAmount, MaxAmount = b.MaxAmount, RatePercentage = b.RatePercentage }).ToList()
                         : DefaultEditableBrackets();
+                    configTaxBrackets[^1].MaxAmount = null;
                     configDefaultPaymentDay = payrollConfig.DefaultPaymentDay;
                     configAttendanceCutoffDay = payrollConfig.AttendanceCutoffDay;
                     configAdjustmentCutoffDay = payrollConfig.AdjustmentCutoffDay;

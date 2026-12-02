@@ -22,6 +22,8 @@ public abstract class StaffPositionManagementServiceContracts
         public bool HasApprovedRemoval { get; init; }
         public bool HasApprovedTermination { get; init; }
         public HRM.Application.Contracts.Pages.PositionPayInfo? Pay { get; init; }
+        public int? FrameworkId { get; init; }
+        public int? MatrixId { get; init; }
     }
 
     public sealed record Data(bool CanManage, List<Choice> Jobs, List<Choice> Positions, List<Assignment> Assignments)

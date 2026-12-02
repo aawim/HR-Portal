@@ -15,7 +15,7 @@ public sealed partial class PositionManagementService
         var steps=await db.FrameworkJobMatrixSteps.OrderBy(x=>x.StepNumber).ToListAsync();
         var titles=await(from link in db.FrameworkJobMatrixTitles join title in db.FrameworkJobTitles on link.JobTitleId equals title.JobTitleId where title.IsActive select new{link.JobMatrixId,title.JobTitleId,title.Name}).ToListAsync();
         var benefits=await db.FrameworkJobMatrixBenefits.ToListAsync();
-        var used=await db.PositionMatrices.Select(x=>x.JobMatrixId).Distinct().ToListAsync();
+        var used=await db.PositionMatrices.Where(x=>x.JobMatrixId.HasValue).Select(x=>x.JobMatrixId!.Value).Distinct().ToListAsync();
         var matrices=(await db.FrameworkJobMatrices.OrderBy(x=>x.MatrixCode).ToListAsync()).Select(x=>new JobMatrixRow(x.JobMatrixId,x.FrameworkId??0,x.MatrixCode,x.Name,x.CurrencyTypeId??0,x.BasicSalary,x.EffectiveFrom,x.EffectiveTo,x.IsActive,used.Contains(x.JobMatrixId),
             titles.Where(t=>t.JobMatrixId==x.JobMatrixId).Select(t=>new PositionLookup(t.JobTitleId,t.Name)).ToList(),
             steps.Where(s=>s.JobMatrixId==x.JobMatrixId).Select(s=>new MatrixStepOption(s.JobMatrixStepId,s.StepNumber,s.BasicSalaryOverride??x.BasicSalary,s.JobAllowance,s.IsActive)).ToList(),
@@ -26,7 +26,8 @@ public sealed partial class PositionManagementService
         var studyFields=await db.PayStudyFields.Where(x=>x.IsActive).OrderBy(x=>x.Name).Select(x=>new StudyFieldOption(x.JobFamilyId,x.Name)).ToListAsync();
         var experienceAreas=await db.PayExperienceAreas.Where(x=>x.IsActive).OrderBy(x=>x.Sector).ThenBy(x=>x.Name).Select(x=>new ExperienceAreaOption(x.Id,x.JobFamilyId,x.Sector,x.Name,x.Description)).ToListAsync();
         var templates=(await db.ProfessionRequirementTemplates.Where(x=>x.IsActive).OrderBy(x=>x.PublicServiceRank).ToListAsync()).Select(x=>new ProfessionRequirementOption(x.ProfessionId,x.PublicServiceRank,System.Text.Json.JsonSerializer.Deserialize<JobMatrixProfile>(x.ProfileJson)??new(),x.SourceReference)).ToList();
-        return new(frameworks,matrices,currencies,actor.Super,actor.Manage){JobFamilies=families,Professions=professions,StudyFields=studyFields,ExperienceAreas=experienceAreas,RequirementTemplates=templates};
+        var sources=await db.Positions.Where(x=>(x.OrganisationId==actor.Org||x.IsGlobal)&&x.PositionMatrixId==null&&x.IsActive!=false).OrderBy(x=>x.Name).Select(x=>new PositionLookup(x.PositionId,x.Name)).ToListAsync();
+        return new(frameworks,matrices,currencies,actor.Super,actor.Manage){JobFamilies=families,Professions=professions,StudyFields=studyFields,ExperienceAreas=experienceAreas,RequirementTemplates=templates,PositionSources=sources};
     }
 
     public async Task<ServiceResult> SaveFrameworkAsync(PayFrameworkInput input)
@@ -89,6 +90,31 @@ public sealed partial class PositionManagementService
         var actor=await ScopeAsync();if(!actor.Manage)throw new UnauthorizedAccessException("Position configuration permission is required.");
         if(input.Slots<1||input.Slots>100000||input.From.Year<1900||input.To<input.From.Date)return ServiceResult.Fail("Enter positive approved slots and a valid effective period.");
         await using var db=await factory.CreateDbContextAsync();await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var framework=await db.PositionFrameworks.SingleOrDefaultAsync(x=>x.FrameworkId==input.FrameworkId&&x.IsActive);
+        if(framework==null)return ServiceResult.Fail("Select an active position framework.");
+        if(!string.Equals(framework.Code,"NEW_PAY_FRAMEWORK",StringComparison.OrdinalIgnoreCase))
+        {
+            if(input.SourcePositionId==null&&string.Equals(framework.Code,"CUSTOM",StringComparison.OrdinalIgnoreCase)&&!string.IsNullOrWhiteSpace(input.CustomPositionName))
+            {
+                var name=input.CustomPositionName.Trim();
+                if(name.Length>250)return ServiceResult.Fail("Custom position name must be 250 characters or fewer.");
+                if(await db.Positions.AnyAsync(x=>x.OrganisationId==actor.Org&&x.PositionFrameworkId==framework.FrameworkId&&x.PositionMatrixId==null&&x.Name==name))return ServiceResult.Fail("This custom catalog position already exists. Select it from the list.");
+                var sourceLog=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create custom catalog position in organisation {actor.Org}: {name}.");
+                var created=new Position{Name=name,PositionFrameworkId=framework.FrameworkId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=true,OperationLogId=sourceLog.OperationLogId};
+                db.Positions.Add(created);await db.SaveChangesAsync();input=input with{SourcePositionId=created.PositionId};
+            }
+            var source=await db.Positions.SingleOrDefaultAsync(x=>x.PositionId==input.SourcePositionId&&(x.OrganisationId==actor.Org||x.IsGlobal)&&x.PositionMatrixId==null&&x.IsActive!=false);
+            if(source==null)return ServiceResult.Fail("Select an active catalog position to create a Legacy or Custom position matrix.");
+            if(source.PositionFrameworkId!=framework.FrameworkId)return ServiceResult.Fail("The selected catalog position belongs to a different framework.");
+            if(await db.PositionMatrices.AnyAsync(x=>x.OrganisationId==actor.Org&&x.SourcePositionId==source.PositionId&&x.IsActive&&(!input.To.HasValue||x.EffectiveFrom<=input.To.Value)&&(!x.EffectiveTo.HasValue||x.EffectiveTo>=input.From.Date)))return ServiceResult.Fail("An overlapping position matrix already exists for this catalog position.");
+            var log=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create position matrix in organisation {actor.Org}: catalog position {source.PositionId}, slots {input.Slots}.");
+            var pm=new PositionMatrix{OrganisationId=actor.Org,SourcePositionId=source.PositionId,ApprovedSlots=input.Slots,EffectiveFrom=input.From.Date,EffectiveTo=input.To?.Date,IsActive=true,OperationLogId=log.OperationLogId};
+            db.PositionMatrices.Add(pm);await db.SaveChangesAsync();
+            db.FrameworkPositionMatrixHistories.Add(new(){PositionMatrixId=pm.PositionMatrixId,NewApprovedSlots=input.Slots,ChangeReason="Initial position matrix",ChangedAt=DateTime.UtcNow,OperationLogId=log.OperationLogId});
+            var salary=await db.PositionBasicSalaries.Where(x=>x.PositionId==source.PositionId&&x.IsValid).OrderByDescending(x=>x.EffectiveDate).FirstOrDefaultAsync();
+            for(var slot=0;slot<input.Slots;slot++){var position=new Position{Name=source.Name,DhivehiName=source.DhivehiName,Descriptions=source.Descriptions,PositionFrameworkId=framework.FrameworkId,PositionMatrixId=pm.PositionMatrixId,PositionTypeId=source.PositionTypeId,PositionRankId=source.PositionRankId,PositionClassificationId=source.PositionClassificationId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=source.IsSalaryGivenBasedOnPostion,OperationLogId=log.OperationLogId};if(salary!=null)position.PositionBasicSalaries.Add(new(){Amount=salary.Amount,EffectiveDate=salary.EffectiveDate,IsValid=true,OperationLogId=log.OperationLogId});db.Positions.Add(position);}
+            await db.SaveChangesAsync();await tx.CommitAsync();return ServiceResult.Ok($"Position matrix created from {source.Name} with {input.Slots} vacant slot(s).");
+        }
         var matrix=await db.FrameworkJobMatrices.SingleOrDefaultAsync(x=>x.JobMatrixId==input.JobMatrixId&&x.IsActive);
         if(matrix?.FrameworkId==null||matrix.CurrencyTypeId==null||!await db.PositionFrameworks.AnyAsync(x=>x.FrameworkId==matrix.FrameworkId&&x.IsActive)||matrix.EffectiveFrom>input.From.Date||matrix.EffectiveTo.HasValue&&(!input.To.HasValue||input.To.Value.Date>matrix.EffectiveTo))return ServiceResult.Fail("Select an active job matrix and dates within its effective period.");
         if(!await db.FrameworkJobMatrixTitles.AnyAsync(x=>x.JobMatrixId==matrix.JobMatrixId&&x.JobTitleId==input.TitleId)||!await db.FrameworkJobTitles.AnyAsync(x=>x.JobTitleId==input.TitleId&&x.IsActive))return ServiceResult.Fail("Select an allowed title belonging to this job matrix.");
@@ -118,9 +144,9 @@ public sealed partial class PositionManagementService
         var pm=await db.PositionMatrices.SingleOrDefaultAsync(x=>x.PositionMatrixId==input.PositionMatrixId&&x.OrganisationId==actor.Org&&x.IsActive);
         if(pm==null)return ServiceResult.Fail("Position matrix not found in your organisation.");
 
-        var jm=await db.FrameworkJobMatrices.SingleOrDefaultAsync(x=>x.JobMatrixId==pm.JobMatrixId&&x.IsActive);
-        if(jm?.FrameworkId==null)return ServiceResult.Fail("The linked job matrix is inactive or unavailable.");
-        if(input.EffectiveTo.HasValue&&(input.EffectiveTo.Value.Date<pm.EffectiveFrom||(jm.EffectiveTo.HasValue&&input.EffectiveTo.Value.Date>jm.EffectiveTo.Value)))
+        var jm=pm.JobMatrixId.HasValue?await db.FrameworkJobMatrices.SingleOrDefaultAsync(x=>x.JobMatrixId==pm.JobMatrixId.Value&&x.IsActive):null;
+        if(pm.JobMatrixId.HasValue&&jm?.FrameworkId==null)return ServiceResult.Fail("The linked job matrix is inactive or unavailable.");
+        if(input.EffectiveTo.HasValue&&(input.EffectiveTo.Value.Date<pm.EffectiveFrom||(jm?.EffectiveTo.HasValue==true&&input.EffectiveTo.Value.Date>jm.EffectiveTo.Value)))
             return ServiceResult.Fail("Effective end date must fall within the job matrix effective period.");
 
         var today=DateTime.UtcNow.AddHours(5).Date;
@@ -131,8 +157,9 @@ public sealed partial class PositionManagementService
         if(input.ApprovedSlots<occupiedIds.Count)
             return ServiceResult.Fail($"Cannot reduce approved slots to {input.ApprovedSlots}; {occupiedIds.Count} slot(s) are currently occupied by active staff.");
 
-        var title=await db.FrameworkJobTitles.SingleAsync(x=>x.JobTitleId==pm.JobTitleId);
-        var positionName=$"{title.Name} · {jm.MatrixCode}";
+        var source=pm.SourcePositionId.HasValue?await db.Positions.SingleAsync(x=>x.PositionId==pm.SourcePositionId.Value):null;
+        var title=pm.JobTitleId.HasValue?await db.FrameworkJobTitles.SingleAsync(x=>x.JobTitleId==pm.JobTitleId.Value):null;
+        var positionName=source?.Name??$"{title!.Name} · {jm!.MatrixCode}";
         var previousSlots=pm.ApprovedSlots;
         var log=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Update position matrix #{pm.PositionMatrixId} in org {actor.Org}: slots {previousSlots} -> {input.ApprovedSlots}; reason: {reason}.");
 
@@ -144,12 +171,12 @@ public sealed partial class PositionManagementService
                 db.Positions.Add(new Position
                 {
                     Name=positionName,
-                    PositionFrameworkId=jm.FrameworkId,
+                    PositionFrameworkId=source?.PositionFrameworkId??jm!.FrameworkId,
                     PositionMatrixId=pm.PositionMatrixId,
                     OrganisationId=actor.Org,
                     IsActive=true,
                     IsGlobal=false,
-                    IsSalaryGivenBasedOnPostion=true,
+                    IsSalaryGivenBasedOnPostion=source?.IsSalaryGivenBasedOnPostion??true,
                     OperationLogId=log.OperationLogId
                 });
             }
