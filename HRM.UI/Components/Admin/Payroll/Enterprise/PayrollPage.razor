@@ -6,6 +6,7 @@
 @using HRM.Application.Features.Payroll
 @using HRM.DTOs
 @using HRM.Models.Payroll
+@using HRM.Components.Admin.Payroll.Adjustments
 @using System.Threading
 @inject IEnterprisePayroll Payroll
 @inject HRM.Services.ToastService Toasts
@@ -68,6 +69,13 @@
                     @onclick="RefreshAllAsync">
                 <AppIcon Name="refresh" Class="text-xs" />
                 <span>Refresh</span>
+            </button>
+
+            <button type="button"
+                    class="app-button app-button-secondary app-button-sm"
+                    @onclick="@(() => activeTab = "adjustments")">
+                <AppIcon Name="sliders" Class="text-xs" />
+                <span>Adjustment Engine</span>
             </button>
 
             <button type="button"
@@ -179,6 +187,11 @@
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "attendance" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
                         @onclick="@(() => activeTab = "attendance")">
                     Attendance Deductions
+                </button>
+                <button type="button" role="tab" aria-selected="@(activeTab == "adjustments")"
+                        class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap @(activeTab == "adjustments" ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 border border-transparent")"
+                        @onclick="@(() => activeTab = "adjustments")">
+                    Adjustment Engine
                 </button>
             </div>
         </div>
@@ -995,6 +1008,13 @@
         <AttendanceDeductionAdminPanel OrganisationId="@(selectedPeriod?.OrganisationId ?? 0)"
                                        PeriodStartDate="@(selectedPeriod?.PeriodStartDate)"
                                        PeriodEndDate="@(selectedPeriod?.PeriodEndDate)" />
+    }
+
+    <!-- TAB 6: SALARY REVISION & PAYROLL ADJUSTMENT ENGINE -->
+    @if (activeTab == "adjustments")
+    {
+        <PayrollAdjustmentsPage Embedded="true"
+                                OrganisationId="@selectedOrganisationId" />
     }
     </div>
 

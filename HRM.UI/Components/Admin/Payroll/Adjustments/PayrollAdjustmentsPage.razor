@@ -10,15 +10,18 @@
 @inject HRM.Services.ToastService Toasts
 @inject IJSRuntime JS
 
-<PageTitle>Payroll Adjustments &amp; Salary Revisions</PageTitle>
+@if (!Embedded)
+{
+    <PageTitle>Payroll Adjustments &amp; Salary Revisions</PageTitle>
+}
 
-<section class="payroll-adjustments-page w-full min-w-0 p-2 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+<section class="payroll-adjustments-page w-full min-w-0 @(Embedded ? "p-0" : "p-2") flex flex-col gap-3 text-slate-900 dark:text-slate-100">
 
     <!-- Compact, Transparent, Borderless Header (UI_DESIGN_STANDARD §3) -->
     <header class="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 px-1 py-0.5">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">Payroll Adjustments &amp; Salary Revisions</h1>
+                <h1 class="@(Embedded ? "text-sm sm:text-base" : "text-base sm:text-lg") font-bold text-slate-900 dark:text-slate-100 truncate">Payroll Adjustments &amp; Salary Revisions</h1>
                 <span class="inline-flex items-center gap-1 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 px-2 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
                     Adjustment Engine
@@ -30,17 +33,20 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
-            <label class="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Org</span>
-                <select class="min-w-36 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                        value="@selectedOrganisationId"
-                        @onchange="OnOrganisationChangedAsync">
-                    @foreach (var org in organisationOptions)
-                    {
-                        <option value="@org.OrganisationId">@org.OrganisationName</option>
-                    }
-                </select>
-            </label>
+            @if (!Embedded)
+            {
+                <label class="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Org</span>
+                    <select class="min-w-36 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                            value="@selectedOrganisationId"
+                            @onchange="OnOrganisationChangedAsync">
+                        @foreach (var org in organisationOptions)
+                        {
+                            <option value="@org.OrganisationId">@org.OrganisationName</option>
+                        }
+                    </select>
+                </label>
+            }
 
             <label class="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Period</span>
@@ -66,10 +72,20 @@
                 <span>@(showRightPanel ? "Hide Details" : "Details")</span>
             </button>
 
-            <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="ToggleFullWidth">
-                <AppIcon Name="@(isFullWidth ? "fullscreen_exit" : "fullscreen")" Class="text-xs" />
-                <span>@(isFullWidth ? "Shrink View" : "Full Width")</span>
-            </button>
+            @if (!Embedded)
+            {
+                <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="ToggleFullWidth">
+                    <AppIcon Name="@(isFullWidth ? "fullscreen_exit" : "fullscreen")" Class="text-xs" />
+                    <span>@(isFullWidth ? "Shrink View" : "Full Width")</span>
+                </button>
+            }
+            else
+            {
+                <a href="/admin/payroll/adjustments" class="app-button app-button-neutral app-button-sm" title="Open Adjustment Engine in full page">
+                    <AppIcon Name="box-arrow-up-right" Class="text-xs" />
+                    <span>Full Page</span>
+                </a>
+            }
 
             <button type="button" class="app-button app-button-secondary app-button-sm" disabled="@isLoading" @onclick="ReloadAllAsync">
                 <AppIcon Name="arrow-clockwise" Class="text-xs" />
@@ -84,7 +100,7 @@
     </header>
 
     <!-- Main Workspace Shell -->
-    <div class="w-full min-w-0 mx-auto transition-all duration-300 @(isFullWidth ? "max-w-none" : "max-w-7xl") flex flex-col gap-3">
+    <div class="w-full min-w-0 mx-auto transition-all duration-300 @(Embedded || isFullWidth ? "max-w-none" : "max-w-7xl") flex flex-col gap-3">
 
         <!-- Workspace Tabs + Inline KPIs -->
         <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -823,11 +839,15 @@
 }
 
 @code {
+    [Parameter] public bool Embedded { get; set; }
+    [Parameter] public int? OrganisationId { get; set; }
+
     private const string FullWidthStorageKey = "hrm.payroll-adjustments.full-width";
     private bool isFullWidth;
     private bool showLeftPanel = true;
     private bool showRightPanel = true;
     private bool isLoading = true;
+    private bool isInitialized;
 
     private List<PayrollOrganisationOption> organisationOptions = [];
     private int selectedOrganisationId;
@@ -964,12 +984,15 @@
             organisationOptions = await EnterprisePayroll.GetOrganisationOptionsAsync();
             if (organisationOptions.Count > 0)
             {
-                selectedOrganisationId = PayrollOrganisation.OrganisationId is > 0
-                    ? PayrollOrganisation.OrganisationId.Value
-                    : organisationOptions[0].OrganisationId;
+                selectedOrganisationId = OrganisationId is > 0
+                    ? OrganisationId.Value
+                    : PayrollOrganisation.OrganisationId is > 0
+                        ? PayrollOrganisation.OrganisationId.Value
+                        : organisationOptions[0].OrganisationId;
                 PayrollOrganisation.Select(selectedOrganisationId);
                 await LoadPeriodsAndDataAsync();
             }
+            isInitialized = true;
         }
         catch (Exception ex)
         {
@@ -978,6 +1001,22 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (isInitialized && Embedded && OrganisationId is > 0 && OrganisationId.Value != selectedOrganisationId)
+        {
+            selectedOrganisationId = OrganisationId.Value;
+            PayrollOrganisation.Select(selectedOrganisationId);
+            selectedPeriodId = null;
+            selectedEmployeeId = null;
+            selectedAdjustment = null;
+            recentJobChanges = [];
+            await LoadPeriodsAndDataAsync();
+            if (activeTab == "jobchanges")
+                await LoadRecentJobChangesAsync();
         }
     }
 
