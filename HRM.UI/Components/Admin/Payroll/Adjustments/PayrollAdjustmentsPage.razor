@@ -50,7 +50,8 @@
                     <option value="">All Periods</option>
                     @foreach (var p in periods)
                     {
-                        <option value="@p.PayrollPeriodId">@p.PeriodYear-@p.PeriodMonth.ToString("D2")</option>
+                        var st = ((PayrollPeriodStatus)p.PeriodStatus).ToString();
+                        <option value="@p.PayrollPeriodId">@p.PeriodYear-@p.PeriodMonth.ToString("D2") (@st)</option>
                     }
                 </select>
             </label>
@@ -138,7 +139,7 @@
                                @bind="directorySearch"
                                @bind:event="oninput" />
 
-                        <div class="flex flex-col gap-1.5 max-h-[62vh] overflow-y-auto pr-0.5">
+                        <div class="flex flex-col gap-1.5 min-h-0 max-h-[62vh] overflow-y-auto pr-1">
                             @if (FilteredDirectory.Count == 0)
                             {
                                 <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-500">
@@ -443,9 +444,9 @@
                 }
                 else
                 {
-                    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <div class="overflow-x-auto overflow-y-auto max-h-[65vh] rounded-xl border border-slate-200 dark:border-slate-700">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                            <thead class="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                                 <tr>
                                     <th class="p-2.5">Employee &amp; Job</th>
                                     <th class="p-2.5">Change Type</th>
@@ -758,8 +759,8 @@
 @if (showStaffPickerModal)
 {
     <div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-        <div class="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 flex flex-col gap-3 max-h-[82vh]">
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+        <div class="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 flex flex-col gap-3 max-h-[82vh] overflow-hidden">
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5 shrink-0">
                 <div>
                     <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Search &amp; Select Staff</h3>
                     <p class="text-[11px] text-slate-500">Selecting a staff member automatically fills their active Job ID.</p>
@@ -767,7 +768,7 @@
                 <button type="button" class="text-slate-400 hover:text-slate-600 font-bold" @onclick="() => showStaffPickerModal = false">✕</button>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
                 <input type="text"
                        class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs"
                        placeholder="Search by name, employee number, department, position, or Job ID..."
@@ -780,7 +781,7 @@
                 </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto flex flex-col gap-1.5 min-h-[220px] pr-0.5">
+            <div class="flex-1 min-h-0 max-h-[52vh] overflow-y-auto flex flex-col gap-1.5 pr-1">
                 @if (isSearchingStaff)
                 {
                     <div class="p-6 text-center text-xs text-slate-400">Searching staff directory...</div>
@@ -1032,7 +1033,11 @@
     {
         periods = await EnterprisePayroll.GetPeriodsAsync();
         if (selectedPeriodId == null && periods.Count > 0)
-            selectedPeriodId = periods[0].PayrollPeriodId;
+        {
+            var openPeriod = periods.FirstOrDefault(p =>
+                p.PeriodStatus is (int)PayrollPeriodStatus.Open or (int)PayrollPeriodStatus.Draft);
+            selectedPeriodId = (openPeriod ?? periods[0]).PayrollPeriodId;
+        }
         await ReloadAllAsync();
     }
 
@@ -1102,10 +1107,19 @@
 
     private async Task GenerateAdjustmentFromJobChangeAsync(RecentJobChangeStaffDto row)
     {
-        if (!selectedPeriodId.HasValue)
+        var targetPeriod = periods.FirstOrDefault(p => p.PayrollPeriodId == selectedPeriodId);
+        if (targetPeriod == null || targetPeriod.PeriodStatus is (int)PayrollPeriodStatus.Locked or (int)PayrollPeriodStatus.Closed or (int)PayrollPeriodStatus.Archived)
         {
-            Toasts.Error("Select a target payroll period first.");
-            return;
+            var openPeriod = periods.FirstOrDefault(p =>
+                p.PeriodStatus is (int)PayrollPeriodStatus.Open or (int)PayrollPeriodStatus.Draft);
+            if (openPeriod == null)
+            {
+                Toasts.Error($"Period {(targetPeriod != null ? $"{targetPeriod.PeriodYear}-{targetPeriod.PeriodMonth:D2}" : "")} is locked/closed and no Open or Draft payroll period exists. Create an Open payroll period first.");
+                return;
+            }
+            targetPeriod = openPeriod;
+            selectedPeriodId = openPeriod.PayrollPeriodId;
+            Toasts.Info($"Selected period was locked/closed; generating adjustment into open period {openPeriod.PeriodYear}-{openPeriod.PeriodMonth:D2}.");
         }
 
         try
@@ -1152,8 +1166,8 @@
                         IsTaxable: true)
                 ]));
 
-            var generated = await AdjustmentApi.EvaluateRevisionAsync(rev.RemunerationRevisionId, selectedPeriodId.Value);
-            Toasts.Success($"Generated {generated.Count} draft adjustment(s) for {row.EmployeeName}.");
+            var generated = await AdjustmentApi.EvaluateRevisionAsync(rev.RemunerationRevisionId, targetPeriod.PayrollPeriodId);
+            Toasts.Success($"Generated {generated.Count} draft adjustment(s) for {row.EmployeeName} into {targetPeriod.PeriodYear}-{targetPeriod.PeriodMonth:D2}.");
             await ReloadAllAsync();
             await LoadRecentJobChangesAsync();
             activeTab = "automatic";

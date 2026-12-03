@@ -55,13 +55,34 @@ public sealed class PayrollAdjustmentApiClient : IPayrollAdjustmentApiClient
         return req;
     }
 
+    private static string ExtractErrorMessage(string raw, int statusCode)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return $"Request failed ({statusCode}).";
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("detail", out var detail) && !string.IsNullOrWhiteSpace(detail.GetString()))
+                    return detail.GetString()!;
+                if (doc.RootElement.TryGetProperty("title", out var title) && !string.IsNullOrWhiteSpace(title.GetString()))
+                    return title.GetString()!;
+                if (doc.RootElement.TryGetProperty("message", out var msg) && !string.IsNullOrWhiteSpace(msg.GetString()))
+                    return msg.GetString()!;
+            }
+        }
+        catch { }
+        return raw;
+    }
+
     private async Task<T> SendAsync<T>(HttpRequestMessage req, CancellationToken ct)
     {
         using var resp = await _http.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode)
         {
             var err = await resp.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? $"Request failed ({(int)resp.StatusCode})." : err);
+            throw new InvalidOperationException(ExtractErrorMessage(err, (int)resp.StatusCode));
         }
         return (await resp.Content.ReadFromJsonAsync<T>(cancellationToken: ct))!;
     }

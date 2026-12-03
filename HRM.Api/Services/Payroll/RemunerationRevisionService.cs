@@ -179,6 +179,23 @@ public sealed class RemunerationRevisionService : IRemunerationRevisionService
             .Where(p => p.OrganisationId == organisationId && p.IsActive)
             .ToListAsync(ct);
 
+        // If the revision effective date falls in an earlier (already locked/closed) month than the target payment period,
+        // calculate the adjustment against the revision's original affected month while posting it to targetPayrollPeriodId.
+        int calcYear = revision.EffectiveDate.Year;
+        int calcMonth = revision.EffectiveDate.Month;
+        bool isPriorMonthRevision = calcYear < targetPeriod.PeriodYear ||
+                                    (calcYear == targetPeriod.PeriodYear && calcMonth < targetPeriod.PeriodMonth);
+
+        int resolvedCalcYear = isPriorMonthRevision ? calcYear : targetPeriod.PeriodYear;
+        int resolvedCalcMonth = isPriorMonthRevision ? calcMonth : targetPeriod.PeriodMonth;
+
+        var originalPeriod = isPriorMonthRevision
+            ? await db.PayrollPeriods.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.OrganisationId == organisationId &&
+                                          p.PeriodYear == resolvedCalcYear &&
+                                          p.PeriodMonth == resolvedCalcMonth, ct)
+            : targetPeriod;
+
         var statutoryPolicy = await PayrollStatutoryPolicyLoader.LoadAsync(db, organisationId, targetPeriod.PeriodEndDate, ct);
         var generatedAdjustments = new List<PayrollAdjustment>();
 
@@ -200,8 +217,8 @@ public sealed class RemunerationRevisionService : IRemunerationRevisionService
 
             var resolvedPeriod = _periodResolver.ResolvePeriod(
                 item.ComponentCode,
-                targetPeriod.PeriodYear,
-                targetPeriod.PeriodMonth,
+                resolvedCalcYear,
+                resolvedCalcMonth,
                 periodPolicy);
 
             var strategy = compPolicy?.DefaultSalaryStrategy ?? SalaryAdjustmentStrategy.NewSalaryPlusOldDifference;
@@ -349,7 +366,7 @@ public sealed class RemunerationRevisionService : IRemunerationRevisionService
             adj.FinalPayableAmount = calcResult.OutstandingAdjustmentAmount;
             adj.CalculationMethod = calcResult.CalculationMethod;
             adj.Strategy = calcResult.Strategy;
-            adj.OriginalPayrollPeriodId = targetPayrollPeriodId;
+            adj.OriginalPayrollPeriodId = originalPeriod?.PayrollPeriodId ?? targetPayrollPeriodId;
             adj.TargetPayrollPeriodId = targetPayrollPeriodId;
             adj.EffectiveFrom = item.EffectiveFrom;
             adj.EffectiveTo = item.EffectiveTo ?? resolvedPeriod.CalculationEndDate;
