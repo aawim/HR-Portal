@@ -546,6 +546,34 @@ public sealed record PayrollAdjustmentDirectoryEmployeeDto(
     decimal NetAdjustmentTotal
 );
 
+public sealed record PayrollAdjustmentStaffLookupDto(
+    int IndividualId,
+    int JobId,
+    string EmployeeNumber,
+    string EmployeeName,
+    string DepartmentName,
+    string PositionTitle
+);
+
+public sealed record RecentJobChangeStaffDto(
+    int IndividualId,
+    int JobId,
+    int? PreviousJobId,
+    string EmployeeNumber,
+    string EmployeeName,
+    string DepartmentName,
+    string ChangeType,
+    string? PreviousPositionTitle,
+    string NewPositionTitle,
+    DateOnly EffectiveDate,
+    decimal PreviousBasicSalary,
+    decimal NewBasicSalary,
+    decimal SalaryDelta,
+    bool HasExistingRevision,
+    bool HasExistingAdjustment,
+    string SourceReference
+);
+
 public sealed record PayrollAdjustmentReportResult(
     string ReportType,
     string Title,

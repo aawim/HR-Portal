@@ -15,6 +15,10 @@ public interface IPayrollAdjustmentApiClient
     Task<List<PayrollAdjustmentDto>> GetAdjustmentsAsync(int? payrollPeriodId = null, int? individualId = null, string? componentCode = null, AdjustmentOriginType? originType = null, PayrollAdjustmentStatus? status = null, string? search = null, CancellationToken ct = default);
     Task<PayrollAdjustmentDto?> GetAdjustmentByIdAsync(int id, CancellationToken ct = default);
     Task<List<PayrollAdjustmentDirectoryEmployeeDto>> GetEmployeeDirectoryAsync(int? payrollPeriodId = null, string? search = null, CancellationToken ct = default);
+    Task<List<PayrollAdjustmentStaffLookupDto>> SearchStaffAsync(string? search = null, CancellationToken ct = default);
+    Task<List<RecentJobChangeStaffDto>> GetRecentJobChangesAsync(int days = 90, string? search = null, CancellationToken ct = default);
+    Task<RemunerationRevisionDto> RegisterRevisionAsync(RegisterRemunerationRevisionInput input, CancellationToken ct = default);
+    Task<List<PayrollAdjustmentDto>> EvaluateRevisionAsync(int revisionId, int targetPayrollPeriodId, CancellationToken ct = default);
     Task<ManualAdjustmentPreviewResult> PreviewManualAdjustmentAsync(CreateManualAdjustmentInput input, CancellationToken ct = default);
     Task<PayrollAdjustmentDto> CreateManualAdjustmentAsync(CreateManualAdjustmentInput input, CancellationToken ct = default);
     Task<PayrollAdjustmentDto> TransitionAsync(int id, string action, string? comment = null, int? newTargetPeriodId = null, CancellationToken ct = default);
@@ -93,6 +97,27 @@ public sealed class PayrollAdjustmentApiClient : IPayrollAdjustmentApiClient
         return SendAsync<List<PayrollAdjustmentDirectoryEmployeeDto>>(CreateRequest(HttpMethod.Get, url), ct);
     }
 
+    public Task<List<PayrollAdjustmentStaffLookupDto>> SearchStaffAsync(string? search = null, CancellationToken ct = default)
+    {
+        var url = "api/v1/payroll-adjustments/staff-lookup" +
+                  (!string.IsNullOrWhiteSpace(search) ? $"?search={Uri.EscapeDataString(search.Trim())}" : "");
+        return SendAsync<List<PayrollAdjustmentStaffLookupDto>>(CreateRequest(HttpMethod.Get, url), ct);
+    }
+
+    public Task<List<RecentJobChangeStaffDto>> GetRecentJobChangesAsync(int days = 90, string? search = null, CancellationToken ct = default)
+    {
+        var qs = new List<string> { $"days={days}" };
+        if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        var url = "api/v1/payroll-adjustments/recent-job-changes?" + string.Join("&", qs);
+        return SendAsync<List<RecentJobChangeStaffDto>>(CreateRequest(HttpMethod.Get, url), ct);
+    }
+
+    public Task<RemunerationRevisionDto> RegisterRevisionAsync(RegisterRemunerationRevisionInput input, CancellationToken ct = default)
+        => SendAsync<RemunerationRevisionDto>(CreateRequest(HttpMethod.Post, "api/v1/payroll-adjustments/revisions", input), ct);
+
+    public Task<List<PayrollAdjustmentDto>> EvaluateRevisionAsync(int revisionId, int targetPayrollPeriodId, CancellationToken ct = default)
+        => SendAsync<List<PayrollAdjustmentDto>>(CreateRequest(HttpMethod.Post, $"api/v1/payroll-adjustments/revisions/{revisionId}/evaluate?targetPayrollPeriodId={targetPayrollPeriodId}"), ct);
+
     public Task<ManualAdjustmentPreviewResult> PreviewManualAdjustmentAsync(CreateManualAdjustmentInput input, CancellationToken ct = default)
         => SendAsync<ManualAdjustmentPreviewResult>(CreateRequest(HttpMethod.Post, "api/v1/payroll-adjustments/manual/preview", input), ct);
 
@@ -141,12 +166,18 @@ public sealed class PayrollAdjustmentApiClient : IPayrollAdjustmentApiClient
         return SendAsync<PayrollAdjustmentReportResult>(CreateRequest(HttpMethod.Get, url), ct);
     }
 
-    public Task<string> ExportReportCsvAsync(string reportType, int? payrollPeriodId = null, int? individualId = null, CancellationToken ct = default)
+    public async Task<string> ExportReportCsvAsync(string reportType, int? payrollPeriodId = null, int? individualId = null, CancellationToken ct = default)
     {
         var qs = new List<string>();
         if (payrollPeriodId.HasValue) qs.Add($"payrollPeriodId={payrollPeriodId.Value}");
         if (individualId.HasValue) qs.Add($"individualId={individualId.Value}");
         var url = $"api/v1/payroll-adjustments/reports/{Uri.EscapeDataString(reportType)}/csv" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "");
-        return SendAsync<string>(CreateRequest(HttpMethod.Get, url), ct);
+        using var resp = await _http.SendAsync(CreateRequest(HttpMethod.Get, url), ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var err = await resp.Content.ReadAsStringAsync(ct);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? $"Request failed ({(int)resp.StatusCode})." : err);
+        }
+        return await resp.Content.ReadAsStringAsync(ct);
     }
 }

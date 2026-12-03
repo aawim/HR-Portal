@@ -120,6 +120,422 @@ public sealed class PayrollAdjustmentController : HrmApiController
         return Ok(await _adjustmentService.GetEmployeeDirectoryAsync(orgId, payrollPeriodId, search, ct));
     }
 
+    [HttpGet("staff-lookup")]
+    public async Task<ActionResult<List<PayrollAdjustmentStaffLookupDto>>> SearchStaff(
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+    {
+        var (orgId, _, _, _) = await RequireTenantPermissionAsync("Payroll.View");
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var jobs = await db.Jobs
+            .AsNoTracking()
+            .Include(j => j.Individual)
+            .Include(j => j.OrganisationStructure)
+            .Where(j => j.OrganisationID == orgId && j.JobStateId == 4)
+            .OrderByDescending(j => j.JoinedDate)
+            .ThenByDescending(j => j.JobId)
+            .ToListAsync(ct);
+
+        var indIds = jobs.Select(j => j.IndividualID).Distinct().ToList();
+        var jobIds = jobs.Select(j => j.JobId).Distinct().ToList();
+
+        var empNumbers = await db.Staffs.AsNoTracking()
+            .Where(s => indIds.Contains(s.IndividualId))
+            .ToDictionaryAsync(s => s.IndividualId, s => s.EmployeeNumber, ct);
+
+        var positions = (await db.JobPositions.AsNoTracking()
+                .Include(jp => jp.Position)
+                .Where(jp => jobIds.Contains(jp.JobId) && jp.JobPositionStateId == 4)
+                .OrderByDescending(jp => jp.FromDate)
+                .ToListAsync(ct))
+            .GroupBy(jp => jp.JobId)
+            .ToDictionary(g => g.Key, g => g.First().Position?.Name ?? "Employee");
+
+        var results = jobs.Select(j =>
+        {
+            var fullName = j.Individual != null
+                ? $"{j.Individual.FirstNameEnglish} {j.Individual.LastNameEnglish}".Trim()
+                : $"Staff #{j.IndividualID}";
+            if (string.IsNullOrWhiteSpace(fullName)) fullName = $"Staff #{j.IndividualID}";
+            return new PayrollAdjustmentStaffLookupDto(
+                IndividualId: j.IndividualID,
+                JobId: j.JobId,
+                EmployeeNumber: empNumbers.GetValueOrDefault(j.IndividualID) ?? $"EMP-{j.IndividualID}",
+                EmployeeName: fullName,
+                DepartmentName: j.OrganisationStructure?.Name ?? "General",
+                PositionTitle: positions.GetValueOrDefault(j.JobId) ?? "Employee");
+        }).ToList();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            results = results.Where(r =>
+                r.EmployeeName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.EmployeeNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.PositionTitle.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.JobId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return Ok(results.OrderBy(r => r.EmployeeName).Take(100).ToList());
+    }
+
+    [HttpGet("recent-job-changes")]
+    public async Task<ActionResult<List<RecentJobChangeStaffDto>>> GetRecentJobChanges(
+        [FromQuery] int days = 90,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+    {
+        var (orgId, _, _, _) = await RequireTenantPermissionAsync("Payroll.View");
+        days = Math.Clamp(days, 1, 730);
+        var cutoffDt = DateTime.UtcNow.Date.AddDays(-days);
+        var cutoffDate = DateOnly.FromDateTime(cutoffDt);
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        var orgJobs = await db.Jobs
+            .AsNoTracking()
+            .Include(j => j.Individual)
+            .Include(j => j.OrganisationStructure)
+            .Where(j => j.OrganisationID == orgId)
+            .ToListAsync(ct);
+
+        if (orgJobs.Count == 0)
+            return Ok(new List<RecentJobChangeStaffDto>());
+
+        var jobById = orgJobs.ToDictionary(j => j.JobId);
+        var jobIds = orgJobs.Select(j => j.JobId).ToList();
+        var indIds = orgJobs.Select(j => j.IndividualID).Distinct().ToList();
+
+        var empNumbers = await db.Staffs.AsNoTracking()
+            .Where(s => indIds.Contains(s.IndividualId))
+            .ToDictionaryAsync(s => s.IndividualId, s => s.EmployeeNumber, ct);
+
+        var allJobPositions = await db.JobPositions.AsNoTracking()
+            .Include(jp => jp.Position)
+            .Where(jp => jobIds.Contains(jp.JobId) && jp.JobPositionStateId == 4)
+            .OrderByDescending(jp => jp.FromDate)
+            .ThenByDescending(jp => jp.JobPositionId)
+            .ToListAsync(ct);
+
+        var stepHistories = await db.FrameworkJobStepHistories.AsNoTracking()
+            .Where(s => jobIds.Contains(s.JobId))
+            .OrderByDescending(s => s.EffectiveFrom)
+            .ToListAsync(ct);
+
+        var compensations = await db.EmployeeCompensations.AsNoTracking()
+            .Where(c => c.OrganisationId == orgId && jobIds.Contains(c.JobId) && c.IsActive)
+            .OrderByDescending(c => c.EffectiveFrom)
+            .ToListAsync(ct);
+
+        var existingRevisions = await db.RemunerationRevisions.AsNoTracking()
+            .Where(r => r.OrganisationId == orgId && r.EffectiveDate >= cutoffDate)
+            .Select(r => new { r.IndividualId, r.JobId, r.EffectiveDate })
+            .ToListAsync(ct);
+
+        var existingAdjustments = await db.PayrollAdjustments.AsNoTracking()
+            .Where(a => a.OrganisationId == orgId &&
+                        a.Status != PayrollAdjustmentStatus.Cancelled &&
+                        a.Status != PayrollAdjustmentStatus.Rejected &&
+                        a.EffectiveFrom.HasValue && a.EffectiveFrom.Value >= cutoffDate)
+            .Select(a => new { a.IndividualId, a.JobId, a.EffectiveFrom })
+            .ToListAsync(ct);
+
+        var rows = new List<RecentJobChangeStaffDto>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        decimal ResolveSalaryForJob(int jobId, DateOnly asOf, bool prior)
+        {
+            var comp = prior
+                ? compensations.FirstOrDefault(c => c.JobId == jobId && c.EffectiveFrom < asOf)
+                : compensations.FirstOrDefault(c => c.JobId == jobId && c.EffectiveFrom <= asOf);
+            if (comp != null && comp.BasicSalary > 0) return comp.BasicSalary;
+
+            var asOfDt = asOf.ToDateTime(TimeOnly.MinValue);
+            var step = prior
+                ? stepHistories.FirstOrDefault(s => s.JobId == jobId && s.EffectiveFrom < asOfDt)
+                : stepHistories.FirstOrDefault(s => s.JobId == jobId && s.EffectiveFrom <= asOfDt);
+            if (step != null && step.BasicSalarySnapshot > 0) return step.BasicSalarySnapshot;
+
+            return jobById.TryGetValue(jobId, out var j) ? (j.BasicSalary ?? 0m) : 0m;
+        }
+
+        string ResolveName(Job job)
+        {
+            var n = job.Individual != null
+                ? $"{job.Individual.FirstNameEnglish} {job.Individual.LastNameEnglish}".Trim()
+                : "";
+            return string.IsNullOrWhiteSpace(n) ? $"Staff #{job.IndividualID}" : n;
+        }
+
+        // 1. Recent Position Changes (JobPositions with FromDate >= cutoffDt)
+        foreach (var jp in allJobPositions.Where(p => p.FromDate >= cutoffDt))
+        {
+            if (!jobById.TryGetValue(jp.JobId, out var job)) continue;
+            var effDate = DateOnly.FromDateTime(jp.FromDate);
+            string key = $"POS:{job.IndividualID}:{jp.JobId}:{effDate:yyyyMMdd}";
+            if (!seenKeys.Add(key)) continue;
+
+            var prevPos = allJobPositions
+                .FirstOrDefault(p => p.JobId == jp.JobId && p.JobPositionId != jp.JobPositionId && p.FromDate < jp.FromDate);
+
+            var prevJob = orgJobs
+                .Where(j => j.IndividualID == job.IndividualID && j.JobId != job.JobId && j.JoinedDate < job.JoinedDate)
+                .OrderByDescending(j => j.JoinedDate)
+                .FirstOrDefault();
+
+            decimal prevSal = prevPos != null
+                ? ResolveSalaryForJob(job.JobId, effDate, prior: true)
+                : (prevJob != null ? ResolveSalaryForJob(prevJob.JobId, effDate, prior: false) : 0m);
+            decimal newSal = ResolveSalaryForJob(job.JobId, effDate, prior: false);
+
+            string changeType = prevPos != null ? "Position Change"
+                : prevJob != null ? "Job Change / Transfer"
+                : "New Position Assignment";
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: job.IndividualID,
+                JobId: job.JobId,
+                PreviousJobId: prevJob?.JobId,
+                EmployeeNumber: empNumbers.GetValueOrDefault(job.IndividualID) ?? $"EMP-{job.IndividualID}",
+                EmployeeName: ResolveName(job),
+                DepartmentName: job.OrganisationStructure?.Name ?? "General",
+                ChangeType: changeType,
+                PreviousPositionTitle: prevPos?.Position?.Name ?? (prevJob != null ? $"Job #{prevJob.JobId}" : null),
+                NewPositionTitle: jp.Position?.Name ?? "Position",
+                EffectiveDate: effDate,
+                PreviousBasicSalary: prevSal,
+                NewBasicSalary: newSal,
+                SalaryDelta: newSal - prevSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == job.IndividualID && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == job.IndividualID && a.EffectiveFrom == effDate),
+                SourceReference: $"JP-{jp.JobPositionId}"
+            ));
+        }
+
+        // 2. Recent Step Progressions (same JobId, new step effective >= cutoffDt)
+        foreach (var step in stepHistories.Where(s => s.EffectiveFrom >= cutoffDt))
+        {
+            if (!jobById.TryGetValue(step.JobId, out var job)) continue;
+            var effDate = DateOnly.FromDateTime(step.EffectiveFrom);
+            string key = $"STEP:{job.IndividualID}:{step.JobId}:{effDate:yyyyMMdd}";
+            if (!seenKeys.Add(key)) continue;
+
+            var prevStep = stepHistories
+                .FirstOrDefault(s => s.JobId == step.JobId && s.EffectiveFrom < step.EffectiveFrom);
+            decimal prevSal = prevStep != null && prevStep.BasicSalarySnapshot > 0 ? prevStep.BasicSalarySnapshot : ResolveSalaryForJob(step.JobId, effDate, prior: true);
+            decimal newSal = step.BasicSalarySnapshot > 0 ? step.BasicSalarySnapshot : ResolveSalaryForJob(step.JobId, effDate, prior: false);
+            var curPos = allJobPositions.FirstOrDefault(p => p.JobId == step.JobId);
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: job.IndividualID,
+                JobId: job.JobId,
+                PreviousJobId: job.JobId,
+                EmployeeNumber: empNumbers.GetValueOrDefault(job.IndividualID) ?? $"EMP-{job.IndividualID}",
+                EmployeeName: ResolveName(job),
+                DepartmentName: job.OrganisationStructure?.Name ?? "General",
+                ChangeType: "Step Progression",
+                PreviousPositionTitle: curPos?.Position?.Name ?? "Current Position",
+                NewPositionTitle: curPos?.Position?.Name ?? "Current Position",
+                EffectiveDate: effDate,
+                PreviousBasicSalary: prevSal,
+                NewBasicSalary: newSal,
+                SalaryDelta: newSal - prevSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == job.IndividualID && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == job.IndividualID && a.EffectiveFrom == effDate),
+                SourceReference: $"STEP-{step.JobId}-{effDate:yyyyMMdd}"
+            ));
+        }
+
+        // 3. Recent Job Changes / New Appointments where no JobPosition row matched
+        foreach (var job in orgJobs.Where(j => j.JobStateId == 4 && j.JoinedDate >= cutoffDt))
+        {
+            var effDate = DateOnly.FromDateTime(job.JoinedDate);
+            if (rows.Any(r => r.JobId == job.JobId && r.EffectiveDate == effDate)) continue;
+
+            var prevJob = orgJobs
+                .Where(j => j.IndividualID == job.IndividualID && j.JobId != job.JobId && j.JoinedDate < job.JoinedDate)
+                .OrderByDescending(j => j.JoinedDate)
+                .FirstOrDefault();
+
+            decimal prevSal = prevJob != null ? ResolveSalaryForJob(prevJob.JobId, effDate, prior: false) : 0m;
+            decimal newSal = ResolveSalaryForJob(job.JobId, effDate, prior: false);
+            var curPos = allJobPositions.FirstOrDefault(p => p.JobId == job.JobId);
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: job.IndividualID,
+                JobId: job.JobId,
+                PreviousJobId: prevJob?.JobId,
+                EmployeeNumber: empNumbers.GetValueOrDefault(job.IndividualID) ?? $"EMP-{job.IndividualID}",
+                EmployeeName: ResolveName(job),
+                DepartmentName: job.OrganisationStructure?.Name ?? "General",
+                ChangeType: prevJob != null ? "Job Change / Transfer" : "New Appointment",
+                PreviousPositionTitle: prevJob != null ? $"Job #{prevJob.JobId}" : null,
+                NewPositionTitle: curPos?.Position?.Name ?? $"Job #{job.JobId}",
+                EffectiveDate: effDate,
+                PreviousBasicSalary: prevSal,
+                NewBasicSalary: newSal,
+                SalaryDelta: newSal - prevSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == job.IndividualID && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == job.IndividualID && a.EffectiveFrom == effDate),
+                SourceReference: $"JOB-{job.JobId}"
+            ));
+        }
+
+        // 4. Transferred Staff (ST_StaffTransfers — both internal and external transfers)
+        var recentTransfers = await db.StaffTransfers.AsNoTracking()
+            .Where(t => (t.FromOrganisationId == orgId || t.ToOrganisationId == orgId) &&
+                        t.EffectiveDate >= cutoffDt &&
+                        t.Status != "Draft" && t.Status != "Cancelled" && t.Status != "Rejected")
+            .OrderByDescending(t => t.EffectiveDate)
+            .ToListAsync(ct);
+
+        foreach (var tr in recentTransfers)
+        {
+            var effDate = DateOnly.FromDateTime(tr.EffectiveDate);
+            string key = $"TRF:{tr.IndividualId}:{tr.CurrentJobId}:{effDate:yyyyMMdd}";
+            if (!seenKeys.Add(key)) continue;
+
+            decimal currentSal = ResolveSalaryForJob(tr.CurrentJobId, effDate, prior: false);
+            bool isOutboundExternal = tr.IsExternalTransfer && tr.FromOrganisationId == orgId && tr.ToOrganisationId != orgId;
+            decimal newSal = isOutboundExternal ? 0m : currentSal;
+            string changeType = tr.IsExternalTransfer
+                ? (isOutboundExternal ? "External Transfer (Outbound)" : "External Transfer (Inbound)")
+                : "Internal Transfer";
+
+            var curPos = allJobPositions.FirstOrDefault(p => p.JobId == tr.CurrentJobId);
+            var job = jobById.GetValueOrDefault(tr.CurrentJobId);
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: tr.IndividualId,
+                JobId: tr.CurrentJobId,
+                PreviousJobId: tr.CurrentJobId,
+                EmployeeNumber: !string.IsNullOrWhiteSpace(tr.EmployeeNumberSnapshot)
+                    ? tr.EmployeeNumberSnapshot
+                    : empNumbers.GetValueOrDefault(tr.IndividualId) ?? $"EMP-{tr.IndividualId}",
+                EmployeeName: !string.IsNullOrWhiteSpace(tr.FullNameSnapshot)
+                    ? tr.FullNameSnapshot
+                    : (job != null ? ResolveName(job) : $"Staff #{tr.IndividualId}"),
+                DepartmentName: job?.OrganisationStructure?.Name ?? "Transfer",
+                ChangeType: changeType,
+                PreviousPositionTitle: curPos?.Position?.Name ?? $"Job #{tr.CurrentJobId}",
+                NewPositionTitle: isOutboundExternal ? "Transferred Out" : (curPos?.Position?.Name ?? $"Job #{tr.CurrentJobId}"),
+                EffectiveDate: effDate,
+                PreviousBasicSalary: currentSal,
+                NewBasicSalary: newSal,
+                SalaryDelta: newSal - currentSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == tr.IndividualId && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == tr.IndividualId && a.EffectiveFrom == effDate),
+                SourceReference: $"TRF-{tr.StaffTransferId}"
+            ));
+        }
+
+        // 5. Offboarded, Resigned & Terminated Staff (SEP_StaffSeparations)
+        var recentSeparations = await db.StaffSeparations.AsNoTracking()
+            .Include(s => s.SeparationType)
+            .Where(s => s.OrganisationId == orgId &&
+                        (s.EffectiveSeparationDate >= cutoffDt || s.LastWorkingDate >= cutoffDt) &&
+                        s.Status != "Draft" && s.Status != "Cancelled" && s.Status != "Rejected")
+            .OrderByDescending(s => s.EffectiveSeparationDate)
+            .ToListAsync(ct);
+
+        foreach (var sep in recentSeparations)
+        {
+            var effDate = DateOnly.FromDateTime(sep.EffectiveSeparationDate);
+            string key = $"SEP:{sep.IndividualId}:{sep.JobId}:{effDate:yyyyMMdd}";
+            if (!seenKeys.Add(key)) continue;
+
+            decimal prevSal = sep.BasicSalarySnapshot is > 0
+                ? sep.BasicSalarySnapshot.Value
+                : ResolveSalaryForJob(sep.JobId, effDate, prior: false);
+
+            string rawCat = $"{sep.ReasonCategory} {sep.SeparationType?.Name}".Trim();
+            string changeType = rawCat.Contains("Resign", StringComparison.OrdinalIgnoreCase)
+                ? "Resignation"
+                : rawCat.Contains("Terminat", StringComparison.OrdinalIgnoreCase) || rawCat.Contains("Dismiss", StringComparison.OrdinalIgnoreCase)
+                    ? "Termination"
+                    : "Offboarding";
+
+            var job = jobById.GetValueOrDefault(sep.JobId);
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: sep.IndividualId,
+                JobId: sep.JobId,
+                PreviousJobId: sep.JobId,
+                EmployeeNumber: !string.IsNullOrWhiteSpace(sep.EmployeeNumberSnapshot)
+                    ? sep.EmployeeNumberSnapshot
+                    : empNumbers.GetValueOrDefault(sep.IndividualId) ?? $"EMP-{sep.IndividualId}",
+                EmployeeName: !string.IsNullOrWhiteSpace(sep.FullNameSnapshot)
+                    ? sep.FullNameSnapshot
+                    : (job != null ? ResolveName(job) : $"Staff #{sep.IndividualId}"),
+                DepartmentName: !string.IsNullOrWhiteSpace(sep.DepartmentNameSnapshot)
+                    ? sep.DepartmentNameSnapshot
+                    : (job?.OrganisationStructure?.Name ?? "General"),
+                ChangeType: changeType,
+                PreviousPositionTitle: !string.IsNullOrWhiteSpace(sep.PositionTitleSnapshot)
+                    ? sep.PositionTitleSnapshot
+                    : allJobPositions.FirstOrDefault(p => p.JobId == sep.JobId)?.Position?.Name,
+                NewPositionTitle: $"{changeType} ({sep.Status})",
+                EffectiveDate: effDate,
+                PreviousBasicSalary: prevSal,
+                NewBasicSalary: 0m,
+                SalaryDelta: -prevSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == sep.IndividualId && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == sep.IndividualId && a.EffectiveFrom == effDate),
+                SourceReference: $"SEP-{sep.StaffSeparationId}"
+            ));
+        }
+
+        // 6. Direct Job Terminations (Jobs.TerminatedDate >= cutoffDt not already covered by SEP_StaffSeparations)
+        foreach (var job in orgJobs.Where(j => j.TerminatedDate.HasValue && j.TerminatedDate.Value >= cutoffDt))
+        {
+            var effDate = DateOnly.FromDateTime(job.TerminatedDate!.Value);
+            string sepKey = $"SEP:{job.IndividualID}:{job.JobId}:{effDate:yyyyMMdd}";
+            if (seenKeys.Contains(sepKey)) continue;
+            string termKey = $"TERM:{job.IndividualID}:{job.JobId}:{effDate:yyyyMMdd}";
+            if (!seenKeys.Add(termKey)) continue;
+
+            decimal prevSal = ResolveSalaryForJob(job.JobId, effDate, prior: false);
+            var curPos = allJobPositions.FirstOrDefault(p => p.JobId == job.JobId);
+
+            rows.Add(new RecentJobChangeStaffDto(
+                IndividualId: job.IndividualID,
+                JobId: job.JobId,
+                PreviousJobId: job.JobId,
+                EmployeeNumber: empNumbers.GetValueOrDefault(job.IndividualID) ?? $"EMP-{job.IndividualID}",
+                EmployeeName: ResolveName(job),
+                DepartmentName: job.OrganisationStructure?.Name ?? "General",
+                ChangeType: "Termination",
+                PreviousPositionTitle: curPos?.Position?.Name ?? $"Job #{job.JobId}",
+                NewPositionTitle: "Terminated",
+                EffectiveDate: effDate,
+                PreviousBasicSalary: prevSal,
+                NewBasicSalary: 0m,
+                SalaryDelta: -prevSal,
+                HasExistingRevision: existingRevisions.Any(r => r.IndividualId == job.IndividualID && r.EffectiveDate == effDate),
+                HasExistingAdjustment: existingAdjustments.Any(a => a.IndividualId == job.IndividualID && a.EffectiveFrom == effDate),
+                SourceReference: $"TERM-JOB-{job.JobId}"
+            ));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            rows = rows.Where(r =>
+                r.EmployeeName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.EmployeeNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.ChangeType.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                r.NewPositionTitle.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (r.PreviousPositionTitle?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+        }
+
+        return Ok(rows.OrderByDescending(r => r.EffectiveDate).ThenBy(r => r.EmployeeName).ToList());
+    }
+
     // --- Manual Adjustments ---
 
     [HttpPost("manual/preview")]

@@ -391,6 +391,139 @@
                 }
             </div>
         }
+        else if (activeTab == "jobchanges")
+        {
+            <!-- Recent Job Changed Staff View -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Recent Job, Transfer &amp; Separation Changes</h2>
+                        <p class="text-xs text-slate-500">Fetch staff with recent position changes, transfers, step progressions, offboarding, resignations, or terminations.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <select class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold"
+                                @bind="recentChangesTypeFilter">
+                            <option value="all">All Change Types</option>
+                            <option value="position">Position / Job Changes</option>
+                            <option value="transfer">Transferred</option>
+                            <option value="step">Step Progression</option>
+                            <option value="resignation">Resigned</option>
+                            <option value="termination">Terminated</option>
+                            <option value="offboarding">Offboarded</option>
+                        </select>
+                        <select class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold"
+                                @bind="recentChangesDays">
+                            <option value="30">Last 30 Days</option>
+                            <option value="60">Last 60 Days</option>
+                            <option value="90">Last 90 Days</option>
+                            <option value="180">Last 180 Days</option>
+                            <option value="365">Last 365 Days</option>
+                        </select>
+                        <input type="text"
+                               class="min-w-48 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs"
+                               placeholder="Search staff, position, department..."
+                               @bind="recentChangesSearch"
+                               @bind:event="oninput" />
+                        <button type="button" class="app-button app-button-primary app-button-sm" disabled="@isLoadingJobChanges" @onclick="LoadRecentJobChangesAsync">
+                            <AppIcon Name="arrow-clockwise" Class="text-xs" />
+                            <span>@(isLoadingJobChanges ? "Fetching..." : "Fetch Recent Changes")</span>
+                        </button>
+                    </div>
+                </div>
+
+                @if (isLoadingJobChanges)
+                {
+                    <div class="p-8 text-center text-xs text-slate-400">Fetching recent job and position changes...</div>
+                }
+                else if (FilteredRecentJobChanges.Count == 0)
+                {
+                    <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+                        No matching job, transfer, offboarding, resignation, or termination records found in the last @recentChangesDays days.
+                    </div>
+                }
+                else
+                {
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                                <tr>
+                                    <th class="p-2.5">Employee &amp; Job</th>
+                                    <th class="p-2.5">Change Type</th>
+                                    <th class="p-2.5">Position / Event</th>
+                                    <th class="p-2.5">Effective Date</th>
+                                    <th class="p-2.5 text-right">Prev Basic</th>
+                                    <th class="p-2.5 text-right">New Basic</th>
+                                    <th class="p-2.5 text-right">Delta (MVR)</th>
+                                    <th class="p-2.5">Status</th>
+                                    <th class="p-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach (var row in FilteredRecentJobChanges)
+                                {
+                                    <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                                        <td class="p-2.5">
+                                            <div class="font-bold text-slate-900 dark:text-slate-100">@row.EmployeeName <span class="font-mono text-[10px] font-normal text-slate-500">@row.EmployeeNumber</span></div>
+                                            <div class="text-[11px] text-slate-500">@row.DepartmentName · <span class="font-mono">Job #@row.JobId</span></div>
+                                        </td>
+                                        <td class="p-2.5">
+                                            <span class="@GetChangeTypeBadgeClass(row.ChangeType)">
+                                                @row.ChangeType
+                                            </span>
+                                        </td>
+                                        <td class="p-2.5 text-[11px]">
+                                            @if (!string.IsNullOrWhiteSpace(row.PreviousPositionTitle))
+                                            {
+                                                <span class="text-slate-500">@row.PreviousPositionTitle</span>
+                                                <span class="mx-1 text-slate-400">→</span>
+                                            }
+                                            <span class="font-semibold text-slate-800 dark:text-slate-200">@row.NewPositionTitle</span>
+                                        </td>
+                                        <td class="p-2.5 font-mono text-[11px]">@row.EffectiveDate.ToString("dd MMM yyyy")</td>
+                                        <td class="p-2.5 text-right tabular-nums text-slate-600 dark:text-slate-400">@row.PreviousBasicSalary.ToString("N2")</td>
+                                        <td class="p-2.5 text-right tabular-nums font-semibold">@row.NewBasicSalary.ToString("N2")</td>
+                                        <td class="p-2.5 text-right tabular-nums font-bold @(row.SalaryDelta > 0 ? "text-emerald-700 dark:text-emerald-400" : row.SalaryDelta < 0 ? "text-rose-700 dark:text-rose-400" : "text-slate-500")">
+                                            @(row.SalaryDelta > 0 ? "+" : "")@row.SalaryDelta.ToString("N2")
+                                        </td>
+                                        <td class="p-2.5">
+                                            @if (row.HasExistingAdjustment)
+                                            {
+                                                <span class="bg-emerald-100 text-emerald-800 rounded-full px-2 py-0.5 font-semibold text-[10px]">Adjustment Exists</span>
+                                            }
+                                            else if (row.HasExistingRevision)
+                                            {
+                                                <span class="bg-blue-100 text-blue-800 rounded-full px-2 py-0.5 font-semibold text-[10px]">Revision Logged</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="bg-amber-100 text-amber-800 rounded-full px-2 py-0.5 font-semibold text-[10px]">Needs Review</span>
+                                            }
+                                        </td>
+                                        <td class="p-2.5 text-right">
+                                            <div class="inline-flex items-center gap-1">
+                                                @if (row.SalaryDelta != 0m && selectedPeriodId.HasValue)
+                                                {
+                                                    <button type="button"
+                                                            class="app-button app-button-primary app-button-sm"
+                                                            @onclick="() => GenerateAdjustmentFromJobChangeAsync(row)">
+                                                        Generate
+                                                    </button>
+                                                }
+                                                <button type="button"
+                                                        class="app-button app-button-secondary app-button-sm"
+                                                        @onclick="() => OpenManualForJobChange(row)">
+                                                    Manual Adjust
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
         else if (activeTab == "reconciliation")
         {
             <!-- Reconciliation View -->
@@ -510,12 +643,36 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Employee Individual ID</label>
-                    <input type="number" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 text-xs" @bind="manualIndividualId" />
+                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Staff Member</label>
+                    <div class="flex items-center gap-1.5">
+                        <div class="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs truncate">
+                            @if (selectedManualStaff != null)
+                            {
+                                <span class="font-bold text-slate-900 dark:text-slate-100">@selectedManualStaff.EmployeeName</span>
+                                <span class="font-mono text-[10px] text-slate-500 ml-1">(@selectedManualStaff.EmployeeNumber)</span>
+                            }
+                            else
+                            {
+                                <span class="text-slate-400">No staff selected</span>
+                            }
+                        </div>
+                        <button type="button" class="app-button app-button-secondary app-button-sm shrink-0" @onclick="OpenStaffPickerAsync">
+                            <AppIcon Name="search" Class="text-xs" />
+                            <span>Select Staff</span>
+                        </button>
+                    </div>
+                    @if (selectedManualStaff != null)
+                    {
+                        <div class="text-[11px] text-slate-500 mt-0.5 truncate">@selectedManualStaff.PositionTitle · @selectedManualStaff.DepartmentName</div>
+                    }
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Job ID</label>
-                    <input type="number" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 text-xs" @bind="manualJobId" />
+                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Job ID (auto-filled)</label>
+                    <input type="number"
+                           readonly
+                           class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5 text-xs font-mono text-slate-700 dark:text-slate-200"
+                           value="@manualJobId"
+                           placeholder="Select a staff member" />
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Pay Component Code</label>
@@ -597,6 +754,73 @@
     </div>
 }
 
+<!-- STAFF SEARCH & SELECT MODAL -->
+@if (showStaffPickerModal)
+{
+    <div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div class="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 flex flex-col gap-3 max-h-[82vh]">
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Search &amp; Select Staff</h3>
+                    <p class="text-[11px] text-slate-500">Selecting a staff member automatically fills their active Job ID.</p>
+                </div>
+                <button type="button" class="text-slate-400 hover:text-slate-600 font-bold" @onclick="() => showStaffPickerModal = false">✕</button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <input type="text"
+                       class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs"
+                       placeholder="Search by name, employee number, department, position, or Job ID..."
+                       @bind="staffSearchQuery"
+                       @bind:event="oninput"
+                       @onkeydown="OnStaffSearchKeyDownAsync" />
+                <button type="button" class="app-button app-button-primary app-button-sm" disabled="@isSearchingStaff" @onclick="SearchStaffAsync">
+                    <AppIcon Name="search" Class="text-xs" />
+                    <span>Search</span>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto flex flex-col gap-1.5 min-h-[220px] pr-0.5">
+                @if (isSearchingStaff)
+                {
+                    <div class="p-6 text-center text-xs text-slate-400">Searching staff directory...</div>
+                }
+                else if (staffSearchResults.Count == 0)
+                {
+                    <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500">
+                        No matching active staff found in the selected organisation.
+                    </div>
+                }
+                else
+                {
+                    @foreach (var staff in staffSearchResults)
+                    {
+                        var isPicked = selectedManualStaff?.JobId == staff.JobId;
+                        <button type="button"
+                                class="text-left rounded-xl border p-2.5 text-xs transition flex items-center justify-between gap-2 @(isPicked ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-blue-500" : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-300 hover:bg-slate-50 dark:hover:bg-slate-800")"
+                                @onclick="() => PickStaff(staff)">
+                            <div class="min-w-0">
+                                <div class="font-bold text-slate-900 dark:text-slate-100 truncate">
+                                    @staff.EmployeeName
+                                    <span class="font-mono text-[10px] font-normal text-slate-500 ml-1">@staff.EmployeeNumber</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 truncate">@staff.PositionTitle · @staff.DepartmentName</div>
+                            </div>
+                            <span class="shrink-0 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-md">
+                                Job #@staff.JobId
+                            </span>
+                        </button>
+                    }
+                }
+            </div>
+
+            <div class="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => showStaffPickerModal = false">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private const string FullWidthStorageKey = "hrm.payroll-adjustments.full-width";
     private bool isFullWidth;
@@ -614,6 +838,7 @@
     [
         ("automatic", "Automatic"),
         ("manual", "Manual"),
+        ("jobchanges", "Recent Job Changes"),
         ("pending", "Pending Approval"),
         ("history", "History"),
         ("reconciliation", "Reconciliation"),
@@ -623,6 +848,33 @@
     private List<PayrollAdjustmentDirectoryEmployeeDto> directory = [];
     private List<PayrollAdjustmentDto> adjustments = [];
     private List<PayrollReconciliationRowDto> reconciliationRows = [];
+    private List<RecentJobChangeStaffDto> recentJobChanges = [];
+    private bool isLoadingJobChanges;
+    private int recentChangesDays = 90;
+    private string recentChangesSearch = "";
+    private string recentChangesTypeFilter = "all";
+
+    private List<RecentJobChangeStaffDto> FilteredRecentJobChanges => recentChangesTypeFilter switch
+    {
+        "position" => recentJobChanges.Where(r => r.ChangeType.Contains("Position", StringComparison.OrdinalIgnoreCase) || r.ChangeType.Contains("Job Change", StringComparison.OrdinalIgnoreCase) || r.ChangeType.Contains("Appointment", StringComparison.OrdinalIgnoreCase)).ToList(),
+        "transfer" => recentJobChanges.Where(r => r.ChangeType.Contains("Transfer", StringComparison.OrdinalIgnoreCase)).ToList(),
+        "step" => recentJobChanges.Where(r => r.ChangeType.Contains("Step", StringComparison.OrdinalIgnoreCase)).ToList(),
+        "resignation" => recentJobChanges.Where(r => r.ChangeType.Contains("Resign", StringComparison.OrdinalIgnoreCase)).ToList(),
+        "termination" => recentJobChanges.Where(r => r.ChangeType.Contains("Terminat", StringComparison.OrdinalIgnoreCase)).ToList(),
+        "offboarding" => recentJobChanges.Where(r => r.ChangeType.Contains("Offboard", StringComparison.OrdinalIgnoreCase)).ToList(),
+        _ => recentJobChanges
+    };
+
+    private static string GetChangeTypeBadgeClass(string changeType)
+    {
+        if (changeType.Contains("Resign", StringComparison.OrdinalIgnoreCase) ||
+            changeType.Contains("Terminat", StringComparison.OrdinalIgnoreCase) ||
+            changeType.Contains("Offboard", StringComparison.OrdinalIgnoreCase))
+            return "rounded-full bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 text-[10px] font-semibold";
+        if (changeType.Contains("Transfer", StringComparison.OrdinalIgnoreCase))
+            return "rounded-full bg-purple-100 text-purple-800 border border-purple-200 px-2 py-0.5 text-[10px] font-semibold";
+        return "rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 text-[10px] font-semibold";
+    }
     private PayrollAdjustmentDto? selectedAdjustment;
     private int? selectedEmployeeId;
     private string directorySearch = "";
@@ -635,6 +887,11 @@
 
     // Manual adjustment form state
     private bool showManualModal;
+    private bool showStaffPickerModal;
+    private bool isSearchingStaff;
+    private string staffSearchQuery = "";
+    private List<PayrollAdjustmentStaffLookupDto> staffSearchResults = [];
+    private PayrollAdjustmentStaffLookupDto? selectedManualStaff;
     private int manualIndividualId;
     private int manualJobId;
     private string manualComponentCode = "BASIC";
@@ -758,7 +1015,10 @@
             selectedPeriodId = null;
             selectedEmployeeId = null;
             selectedAdjustment = null;
+            recentJobChanges = [];
             await LoadPeriodsAndDataAsync();
+            if (activeTab == "jobchanges")
+                await LoadRecentJobChangesAsync();
         }
     }
 
@@ -802,10 +1062,106 @@
     private async Task SwitchTabAsync(string key)
     {
         activeTab = key;
-        if (key == "reconciliation")
+        if (key == "jobchanges")
+            await LoadRecentJobChangesAsync();
+        else if (key == "reconciliation")
             await LoadReconciliationAsync();
         else if (key == "reports" && currentReport == null)
             await LoadReportAsync();
+    }
+
+    private async Task LoadRecentJobChangesAsync()
+    {
+        isLoadingJobChanges = true;
+        try
+        {
+            recentJobChanges = await AdjustmentApi.GetRecentJobChangesAsync(recentChangesDays, recentChangesSearch);
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error($"Could not load recent job changes: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingJobChanges = false;
+        }
+    }
+
+    private void OpenManualForJobChange(RecentJobChangeStaffDto row)
+    {
+        selectedManualStaff = new PayrollAdjustmentStaffLookupDto(
+            row.IndividualId, row.JobId, row.EmployeeNumber, row.EmployeeName, row.DepartmentName, row.NewPositionTitle);
+        manualIndividualId = row.IndividualId;
+        manualJobId = row.JobId;
+        manualComponentCode = "BASIC";
+        manualDescription = $"{row.ChangeType} adjustment ({row.EffectiveDate:dd MMM yyyy})";
+        manualRemarks = $"{row.PreviousPositionTitle ?? "Prior"} → {row.NewPositionTitle} ({row.SourceReference})";
+        manualPreview = null;
+        showManualModal = true;
+    }
+
+    private async Task GenerateAdjustmentFromJobChangeAsync(RecentJobChangeStaffDto row)
+    {
+        if (!selectedPeriodId.HasValue)
+        {
+            Toasts.Error("Select a target payroll period first.");
+            return;
+        }
+
+        try
+        {
+            var sourceType = row.ChangeType switch
+            {
+                "Step Progression" => RemunerationRevisionSourceType.JobMatrixStepProgression,
+                "Resignation" => RemunerationRevisionSourceType.Resignation,
+                "Termination" => RemunerationRevisionSourceType.Termination,
+                "Offboarding" => RemunerationRevisionSourceType.Termination,
+                var ct when ct.Contains("External Transfer", StringComparison.OrdinalIgnoreCase) => RemunerationRevisionSourceType.ExternalTransfer,
+                var ct when ct.Contains("Transfer", StringComparison.OrdinalIgnoreCase) => RemunerationRevisionSourceType.InternalTransfer,
+                "New Appointment" => RemunerationRevisionSourceType.NewAppointment,
+                _ => RemunerationRevisionSourceType.PositionChange
+            };
+
+            var rev = await AdjustmentApi.RegisterRevisionAsync(new RegisterRemunerationRevisionInput(
+                IndividualId: row.IndividualId,
+                JobId: row.JobId,
+                DivisionStructureId: null,
+                PreviousJobId: row.PreviousJobId,
+                PreviousPositionId: null,
+                NewPositionId: null,
+                PreviousStepNumber: null,
+                NewStepNumber: null,
+                SourceType: sourceType,
+                SourceReference: row.SourceReference,
+                SourceEntityId: row.JobId,
+                EffectiveDate: row.EffectiveDate,
+                IsApprovedSourceTransaction: true,
+                Summary: $"{row.ChangeType}: {row.PreviousPositionTitle ?? "Prior"} → {row.NewPositionTitle}",
+                Items:
+                [
+                    new RegisterRemunerationRevisionItemInput(
+                        ComponentCode: "BASIC",
+                        ComponentName: "Basic Salary",
+                        ComponentType: SalaryComponentType.BasicSalary,
+                        RateType: RemunerationRateType.MonthlyFixed,
+                        PreviousRate: row.PreviousBasicSalary,
+                        NewRate: row.NewBasicSalary,
+                        WasEligible: row.PreviousBasicSalary > 0m,
+                        IsEligible: row.NewBasicSalary > 0m,
+                        IsPensionable: true,
+                        IsTaxable: true)
+                ]));
+
+            var generated = await AdjustmentApi.EvaluateRevisionAsync(rev.RemunerationRevisionId, selectedPeriodId.Value);
+            Toasts.Success($"Generated {generated.Count} draft adjustment(s) for {row.EmployeeName}.");
+            await ReloadAllAsync();
+            await LoadRecentJobChangesAsync();
+            activeTab = "automatic";
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error($"Could not generate adjustment: {ex.Message}");
+        }
     }
 
     private Task SelectEmployeeAsync(int individualId)
@@ -879,10 +1235,54 @@
         manualPreview = null;
         if (selectedEmployeeId.HasValue)
         {
-            manualIndividualId = selectedEmployeeId.Value;
-            manualJobId = directory.FirstOrDefault(d => d.IndividualId == selectedEmployeeId.Value)?.JobId ?? 0;
+            var dirEmp = directory.FirstOrDefault(d => d.IndividualId == selectedEmployeeId.Value);
+            if (dirEmp != null)
+            {
+                manualIndividualId = dirEmp.IndividualId;
+                manualJobId = dirEmp.JobId;
+                selectedManualStaff = new PayrollAdjustmentStaffLookupDto(
+                    dirEmp.IndividualId, dirEmp.JobId, dirEmp.EmployeeNumber, dirEmp.EmployeeName, dirEmp.DepartmentName, dirEmp.PositionTitle);
+            }
         }
         showManualModal = true;
+    }
+
+    private async Task OpenStaffPickerAsync()
+    {
+        showStaffPickerModal = true;
+        await SearchStaffAsync();
+    }
+
+    private async Task SearchStaffAsync()
+    {
+        isSearchingStaff = true;
+        try
+        {
+            staffSearchResults = await AdjustmentApi.SearchStaffAsync(staffSearchQuery);
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error($"Could not search staff: {ex.Message}");
+        }
+        finally
+        {
+            isSearchingStaff = false;
+        }
+    }
+
+    private async Task OnStaffSearchKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SearchStaffAsync();
+    }
+
+    private void PickStaff(PayrollAdjustmentStaffLookupDto staff)
+    {
+        selectedManualStaff = staff;
+        manualIndividualId = staff.IndividualId;
+        manualJobId = staff.JobId;
+        manualPreview = null;
+        showStaffPickerModal = false;
     }
 
     private CreateManualAdjustmentInput BuildManualInput(bool submitImmediately) => new(
@@ -910,6 +1310,11 @@
 
     private async Task PreviewManualAsync()
     {
+        if (manualIndividualId <= 0 || manualJobId <= 0)
+        {
+            Toasts.Error("Please select a staff member first.");
+            return;
+        }
         try
         {
             manualPreview = await AdjustmentApi.PreviewManualAdjustmentAsync(BuildManualInput(false));
@@ -919,6 +1324,11 @@
 
     private async Task SaveManualAsync(bool submitImmediately)
     {
+        if (manualIndividualId <= 0 || manualJobId <= 0)
+        {
+            Toasts.Error("Please select a staff member first.");
+            return;
+        }
         try
         {
             var created = await AdjustmentApi.CreateManualAdjustmentAsync(BuildManualInput(submitImmediately));
