@@ -1,3 +1,5 @@
+using HRM.Models;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -5,6 +7,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace HRM.Migrations;
 
 /// <summary>Allows Legacy and Custom matrices to be based on a Positions catalogue entry.</summary>
+[DbContext(typeof(HrmTeContext))]
+[Migration("20261202110000_PositionMatrixCatalogSources")]
 public partial class PositionMatrixCatalogSources : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

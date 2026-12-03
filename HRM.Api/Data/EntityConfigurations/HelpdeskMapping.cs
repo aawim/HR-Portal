@@ -60,6 +60,27 @@ public sealed class HelpdeskArticleMapping : IEntityTypeConfiguration<HelpdeskAr
     }
 }
 
+public sealed class HelpdeskBotResourceMapping : IEntityTypeConfiguration<HelpdeskBotResource>
+{
+    public void Configure(EntityTypeBuilder<HelpdeskBotResource> b)
+    {
+        b.ToTable("HD_BotResources"); b.HasKey(x => x.Id);
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired(); b.Property(x => x.ContentType).HasMaxLength(120).IsRequired(); b.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        b.Property(x => x.SourceText).IsRequired(); b.Property(x => x.SourceUrl).HasMaxLength(1000); b.Property(x => x.Version).HasMaxLength(100);
+        b.Property(x => x.ProcessingError).HasMaxLength(2000); b.HasIndex(x => new { x.OrganisationId, x.Status });
+        b.HasOne<Organisation>().WithMany().HasForeignKey(x => x.OrganisationId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class HelpdeskBotResourceChunkMapping : IEntityTypeConfiguration<HelpdeskBotResourceChunk>
+{
+    public void Configure(EntityTypeBuilder<HelpdeskBotResourceChunk> b)
+    {
+        b.ToTable("HD_BotResourceChunks"); b.HasKey(x => x.Id); b.Property(x => x.Heading).HasMaxLength(500).IsRequired(); b.Property(x => x.Keywords).HasMaxLength(2000).IsRequired(); b.Property(x => x.Content).IsRequired();
+        b.HasIndex(x => new { x.ResourceId, x.Sequence }).IsUnique(); b.HasOne(x => x.Resource).WithMany(x => x.Chunks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class HelpdeskSettingsMapping : IEntityTypeConfiguration<HelpdeskSettings>
 {
     public void Configure(EntityTypeBuilder<HelpdeskSettings> b)
@@ -108,4 +129,6 @@ public partial class HrmTeContext
     public DbSet<HelpdeskSettings> HelpdeskSettings => Set<HelpdeskSettings>();
     public DbSet<HelpdeskOrganisationAccess> HelpdeskOrganisationAccesses => Set<HelpdeskOrganisationAccess>();
     public DbSet<HelpdeskAttachment> HelpdeskAttachments => Set<HelpdeskAttachment>();
+    public DbSet<HelpdeskBotResource> HelpdeskBotResources => Set<HelpdeskBotResource>();
+    public DbSet<HelpdeskBotResourceChunk> HelpdeskBotResourceChunks => Set<HelpdeskBotResourceChunk>();
 }

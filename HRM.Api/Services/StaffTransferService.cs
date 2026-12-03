@@ -522,7 +522,7 @@ public sealed class StaffTransferService(
         lookup.PositionMatrices = matrices.Select(m => new StaffTransferMatrixOption(
             m.PositionMatrixId,
             m.FrameworkId,
-            m.JobMatrixId,
+            m.JobMatrixId!.Value,
             m.Label,
             m.GradeCode,
             m.ApprovedSlots,

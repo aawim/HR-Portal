@@ -21,6 +21,10 @@ public sealed class HelpdeskService(
     IHelpdeskBotEngine botEngine) : HelpdeskServiceContracts, HelpdeskServiceContracts.IOperations
 {
     private const string BotDisplayName = "GHR Helpdesk Assistant";
+    // Resource ingestion is deliberately not on the live-message path until its schema and
+    // publication workflow are deployed everywhere. Existing articles remain authoritative.
+    private static async Task<List<HelpdeskArticle>> LoadPublishedKnowledgeAsync(HrmTeContext db, int organisationId)
+        => await db.HelpdeskArticles.AsNoTracking().Where(a => a.IsActive).OrderBy(a => a.SortOrder).ToListAsync();
 
     private async Task<bool> IsHelpdeskOfficerAsync()
     {
@@ -361,10 +365,7 @@ public sealed class HelpdeskService(
             .Select(o => o.OrganisationName)
             .FirstOrDefaultAsync() ?? $"Organisation #{orgId}";
         var requesterName = ResolveUserDisplayName(user.FullName, user.Username, user.UserId);
-        var activeArticles = await db.HelpdeskArticles.AsNoTracking()
-            .Where(a => a.IsActive)
-            .OrderBy(a => a.SortOrder)
-            .ToListAsync();
+        var activeArticles = await LoadPublishedKnowledgeAsync(db, orgId);
 
         var now = DateTime.UtcNow;
         HelpdeskTicket ticket;
@@ -502,10 +503,7 @@ public sealed class HelpdeskService(
                 .Where(o => o.BusinessEntityID == ticket.OrganisationId)
                 .Select(o => o.OrganisationName)
                 .FirstOrDefaultAsync() ?? $"Organisation #{ticket.OrganisationId}";
-            var activeArticles = await db.HelpdeskArticles.AsNoTracking()
-                .Where(a => a.IsActive)
-                .OrderBy(a => a.SortOrder)
-                .ToListAsync();
+            var activeArticles = await LoadPublishedKnowledgeAsync(db, ticket.OrganisationId);
             var botInput = string.IsNullOrWhiteSpace(cleanBody)
                 ? $"User attached file(s): {string.Join(", ", validAttachments.Select(a => a.FileName))}"
                 : cleanBody;

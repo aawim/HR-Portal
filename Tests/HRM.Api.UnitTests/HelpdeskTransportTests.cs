@@ -1,15 +1,42 @@
 using System.Text.Json;
 using HRM.Api.Controllers.V1;
+using HRM.Api.Services.Helpdesk;
 using HRM.Application.Transport;
 using HRM.DTOs.Helpdesk;
 using HRM.Models;
 using HRM.Services.Contracts;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace HRM.Api.UnitTests;
 
 public sealed class HelpdeskTransportTests
 {
+    [Theory]
+    [InlineData("Explain leaves")]
+    [InlineData("Can you explain the leves")]
+    [InlineData("ޗުއްޓީ")]
+    public async Task KnowledgeQueriesResolveLeaveArticleAfterNormalization(string question)
+    {
+        var engine = new HybridHelpdeskBotEngine(
+            new ConfigurationBuilder().AddInMemoryCollection().Build(),
+            new TestHttpClientFactory(),
+            NullLogger<HybridHelpdeskBotEngine>.Instance);
+        var result = await engine.GenerateReplyAsync(new HelpdeskBotRequest(
+            "Test organisation", "Test user", "General", "Help", question, 0, [],
+            [new HelpdeskArticle { Id = 44, Category = "Leave", Title = "Leave types", Keywords = "leave, leaves, annual leave, sick leave, holiday", Answer = "Government employees may apply for annual, sick and other approved leave." }]));
+
+        Assert.Equal(44, result.MatchedArticleId);
+        Assert.Contains("Leave types", result.Reply);
+        Assert.False(result.ShouldEscalate);
+    }
+
+    private sealed class TestHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
+    }
+
     [Fact]
     public void SaveBotSettingsEnvelopeDeserializesDisabledAndTenantScope()
     {

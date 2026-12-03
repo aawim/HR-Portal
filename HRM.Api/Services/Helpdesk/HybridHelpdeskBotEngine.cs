@@ -70,6 +70,15 @@ public sealed class HybridHelpdeskBotEngine(
         ["error"] = ["bug", "failed", "crash", "unavailable"]
     };
 
+    // Common HR vocabulary corrections, including Dhivehi terms users commonly use alone.
+    // The original message remains on the ticket; only this retrieval query is normalized.
+    private static readonly Dictionary<string, string> QueryCorrections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["leves"] = "leaves", ["leavs"] = "leaves", ["leav"] = "leave",
+        ["holidays"] = "leave", ["ޗުއްޓީ"] = "leave", ["ޗުއްޓީތައް"] = "leaves",
+        ["salaary"] = "salary", ["attendence"] = "attendance", ["permisson"] = "permission"
+    };
+
     private string Provider => (configuration["HelpdeskBot:Provider"] ?? "KnowledgeBase").Trim();
     private string? ApiKey => configuration["HelpdeskBot:ApiKey"];
     private string? Endpoint => configuration["HelpdeskBot:Endpoint"];
@@ -84,7 +93,11 @@ public sealed class HybridHelpdeskBotEngine(
 
     public async Task<HelpdeskBotResponse> GenerateReplyAsync(HelpdeskBotRequest request, CancellationToken ct = default)
     {
-        var messageLower = (request.UserMessage ?? "").Trim().ToLowerInvariant();
+        var originalMessage = (request.UserMessage ?? "").Trim();
+        var normalizedQuery = NormalizeQuery(originalMessage, request.RecentHistory, request.ActiveArticles);
+        var messageLower = normalizedQuery.ToLowerInvariant();
+        if (!string.Equals(originalMessage, normalizedQuery, StringComparison.Ordinal))
+            logger.LogInformation("Helpdesk query normalized from {OriginalQuery} to {NormalizedQuery}", originalMessage, normalizedQuery);
 
         // 1. Immediate escalation when user explicitly asks for a human
         if (HumanHandoverPhrases.Any(p => messageLower.Contains(p, StringComparison.Ordinal)))
@@ -98,7 +111,7 @@ public sealed class HybridHelpdeskBotEngine(
         }
 
         // 2. Retrieve top matching Knowledge Base articles
-        var ranked = RankArticles(request.UserMessage ?? "", request.Category, request.ActiveArticles);
+        var ranked = RankArticles(normalizedQuery, request.Category, request.ActiveArticles);
         var best = ranked.FirstOrDefault();
 
         // 3. Optional Grounded LLM call (receives both KB + Live User HRM Context)
@@ -296,6 +309,43 @@ public sealed class HybridHelpdeskBotEngine(
 
     private sealed record RankedArticle(HelpdeskArticle Article, double Score, decimal Confidence);
 
+    private static string NormalizeQuery(string query, IReadOnlyList<HelpdeskBotHistoryItem> history, IReadOnlyList<HelpdeskArticle> articles)
+    {
+        var normalized = query.Trim();
+        foreach (var correction in QueryCorrections)
+            normalized = Regex.Replace(normalized, $@"(?<![\p{{L}}]){Regex.Escape(correction.Key)}(?![\p{{L}}])", correction.Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        var vocabulary = articles.SelectMany(a => Tokenize($"{a.Title} {a.Keywords}")).Concat(HrSynonyms.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        normalized = Regex.Replace(normalized, "[A-Za-z]{4,}", m =>
+        {
+            var token = m.Value;
+            if (vocabulary.Contains(token, StringComparer.OrdinalIgnoreCase)) return token;
+            var nearest = vocabulary.Select(word => new { word, distance = EditDistance(token, word) }).OrderBy(x => x.distance).FirstOrDefault();
+            return nearest is { distance: <= 1 } ? nearest.word : token;
+        });
+
+        // Short follow-ups such as "Do I need a certificate?" inherit the last user topic.
+        var tokens = Tokenize(normalized);
+        if (tokens.Count <= 5 && history.Count > 0 && (tokens.Overlaps(["it", "that", "certificate", "eligible", "eligibility", "documents"]) || tokens.Count <= 2))
+        {
+            var priorTopic = history.LastOrDefault(x => x.SenderType == HelpdeskSenderTypes.User)?.Body;
+            if (!string.IsNullOrWhiteSpace(priorTopic)) normalized = $"{priorTopic} {normalized}";
+        }
+        return normalized;
+    }
+
+    private static int EditDistance(string left, string right)
+    {
+        var previous = Enumerable.Range(0, right.Length + 1).ToArray();
+        for (var i = 1; i <= left.Length; i++)
+        {
+            var current = new int[right.Length + 1]; current[0] = i;
+            for (var j = 1; j <= right.Length; j++) current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (char.ToLowerInvariant(left[i - 1]) == char.ToLowerInvariant(right[j - 1]) ? 0 : 1));
+            previous = current;
+        }
+        return previous[right.Length];
+    }
+
     private static List<RankedArticle> RankArticles(string query, string category, IReadOnlyList<HelpdeskArticle> articles)
     {
         var rawTokens = Tokenize(query);
@@ -339,6 +389,7 @@ public sealed class HybridHelpdeskBotEngine(
             foreach (var tt in titleTokens)
             {
                 if (expanded.Contains(tt)) score += 2.25;
+                else if (rawTokens.Any(q => EditDistance(q, tt) <= 1)) score += 1.5;
             }
 
             var answerMatches = 0;

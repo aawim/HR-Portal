@@ -90,6 +90,7 @@ public sealed class HelpdeskArticleDto
     public string Title { get; set; } = "";
     public string Keywords { get; set; } = "";
     public string Answer { get; set; } = "";
+    public string LanguageCode { get; set; } = "en";
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
     public DateTime UpdatedAtUtc { get; set; }

@@ -94,25 +94,27 @@ public sealed partial class PositionManagementService
         if(framework==null)return ServiceResult.Fail("Select an active position framework.");
         if(!string.Equals(framework.Code,"NEW_PAY_FRAMEWORK",StringComparison.OrdinalIgnoreCase))
         {
+            if(db.Database.IsSqlServer() && await db.Database.SqlQueryRaw<int>("SELECT CASE WHEN COL_LENGTH('dbo.PF_PositionMatrix','SourcePositionID') IS NULL THEN 0 ELSE 1 END AS [Value]").SingleAsync()==0)
+                return ServiceResult.Fail("Catalog Position Matrices require the PositionMatrixCatalogSources database migration before slots can be created.");
             if(input.SourcePositionId==null&&string.Equals(framework.Code,"CUSTOM",StringComparison.OrdinalIgnoreCase)&&!string.IsNullOrWhiteSpace(input.CustomPositionName))
             {
-                var name=input.CustomPositionName.Trim();
-                if(name.Length>250)return ServiceResult.Fail("Custom position name must be 250 characters or fewer.");
-                if(await db.Positions.AnyAsync(x=>x.OrganisationId==actor.Org&&x.PositionFrameworkId==framework.FrameworkId&&x.PositionMatrixId==null&&x.Name==name))return ServiceResult.Fail("This custom catalog position already exists. Select it from the list.");
-                var sourceLog=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create custom catalog position in organisation {actor.Org}: {name}.");
-                var created=new Position{Name=name,PositionFrameworkId=framework.FrameworkId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=true,OperationLogId=sourceLog.OperationLogId};
+                var customName=input.CustomPositionName.Trim();
+                if(customName.Length>250)return ServiceResult.Fail("Custom position name must be 250 characters or fewer.");
+                if(await db.Positions.AnyAsync(x=>x.OrganisationId==actor.Org&&x.PositionFrameworkId==framework.FrameworkId&&x.PositionMatrixId==null&&x.Name==customName))return ServiceResult.Fail("This custom catalog position already exists. Select it from the list.");
+                var sourceLog=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create custom catalog position in organisation {actor.Org}: {customName}.");
+                var created=new Position{Name=customName,PositionFrameworkId=framework.FrameworkId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=true,OperationLogId=sourceLog.OperationLogId};
                 db.Positions.Add(created);await db.SaveChangesAsync();input=input with{SourcePositionId=created.PositionId};
             }
             var source=await db.Positions.SingleOrDefaultAsync(x=>x.PositionId==input.SourcePositionId&&(x.OrganisationId==actor.Org||x.IsGlobal)&&x.PositionMatrixId==null&&x.IsActive!=false);
             if(source==null)return ServiceResult.Fail("Select an active catalog position to create a Legacy or Custom position matrix.");
             if(source.PositionFrameworkId!=framework.FrameworkId)return ServiceResult.Fail("The selected catalog position belongs to a different framework.");
             if(await db.PositionMatrices.AnyAsync(x=>x.OrganisationId==actor.Org&&x.SourcePositionId==source.PositionId&&x.IsActive&&(!input.To.HasValue||x.EffectiveFrom<=input.To.Value)&&(!x.EffectiveTo.HasValue||x.EffectiveTo>=input.From.Date)))return ServiceResult.Fail("An overlapping position matrix already exists for this catalog position.");
-            var log=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create position matrix in organisation {actor.Org}: catalog position {source.PositionId}, slots {input.Slots}.");
-            var pm=new PositionMatrix{OrganisationId=actor.Org,SourcePositionId=source.PositionId,ApprovedSlots=input.Slots,EffectiveFrom=input.From.Date,EffectiveTo=input.To?.Date,IsActive=true,OperationLogId=log.OperationLogId};
+            var catalogLog=await logs.CreateAsync(db,SharedConfig.OperationLogActionTypes.REQUESTS_UPDATE,$"Create position matrix in organisation {actor.Org}: catalog position {source.PositionId}, slots {input.Slots}.");
+            var pm=new PositionMatrix{OrganisationId=actor.Org,SourcePositionId=source.PositionId,ApprovedSlots=input.Slots,EffectiveFrom=input.From.Date,EffectiveTo=input.To?.Date,IsActive=true,OperationLogId=catalogLog.OperationLogId};
             db.PositionMatrices.Add(pm);await db.SaveChangesAsync();
-            db.FrameworkPositionMatrixHistories.Add(new(){PositionMatrixId=pm.PositionMatrixId,NewApprovedSlots=input.Slots,ChangeReason="Initial position matrix",ChangedAt=DateTime.UtcNow,OperationLogId=log.OperationLogId});
+            db.FrameworkPositionMatrixHistories.Add(new(){PositionMatrixId=pm.PositionMatrixId,NewApprovedSlots=input.Slots,ChangeReason="Initial position matrix",ChangedAt=DateTime.UtcNow,OperationLogId=catalogLog.OperationLogId});
             var salary=await db.PositionBasicSalaries.Where(x=>x.PositionId==source.PositionId&&x.IsValid).OrderByDescending(x=>x.EffectiveDate).FirstOrDefaultAsync();
-            for(var slot=0;slot<input.Slots;slot++){var position=new Position{Name=source.Name,DhivehiName=source.DhivehiName,Descriptions=source.Descriptions,PositionFrameworkId=framework.FrameworkId,PositionMatrixId=pm.PositionMatrixId,PositionTypeId=source.PositionTypeId,PositionRankId=source.PositionRankId,PositionClassificationId=source.PositionClassificationId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=source.IsSalaryGivenBasedOnPostion,OperationLogId=log.OperationLogId};if(salary!=null)position.PositionBasicSalaries.Add(new(){Amount=salary.Amount,EffectiveDate=salary.EffectiveDate,IsValid=true,OperationLogId=log.OperationLogId});db.Positions.Add(position);}
+            for(var slot=0;slot<input.Slots;slot++){var position=new Position{Name=source.Name,DhivehiName=source.DhivehiName,Descriptions=source.Descriptions,PositionFrameworkId=framework.FrameworkId,PositionMatrixId=pm.PositionMatrixId,PositionTypeId=source.PositionTypeId,PositionRankId=source.PositionRankId,PositionClassificationId=source.PositionClassificationId,OrganisationId=actor.Org,IsActive=true,IsGlobal=false,IsSalaryGivenBasedOnPostion=source.IsSalaryGivenBasedOnPostion,OperationLogId=catalogLog.OperationLogId};if(salary!=null)position.PositionBasicSalaries.Add(new(){Amount=salary.Amount,EffectiveDate=salary.EffectiveDate,IsValid=true,OperationLogId=catalogLog.OperationLogId});db.Positions.Add(position);}
             await db.SaveChangesAsync();await tx.CommitAsync();return ServiceResult.Ok($"Position matrix created from {source.Name} with {input.Slots} vacant slot(s).");
         }
         var matrix=await db.FrameworkJobMatrices.SingleOrDefaultAsync(x=>x.JobMatrixId==input.JobMatrixId&&x.IsActive);

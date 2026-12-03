@@ -235,9 +235,9 @@ public sealed class RecruitmentRequisitionService(IDbContextFactory<HrmTeContext
                             select new{title.JobTitleId,title.Name}).ToListAsync(ct);
 
      var titleMap=matrixTitles.ToDictionary(x=>x.JobTitleId,x=>x.Name);
-     if(pm.JobTitleId>0&&!titleMap.ContainsKey(pm.JobTitleId))
+     if(pm.JobTitleId is > 0&&!titleMap.ContainsKey(pm.JobTitleId.Value))
      {
-         var assignedTitle=await d.FrameworkJobTitles.AsNoTracking().Where(x=>x.JobTitleId==pm.JobTitleId).Select(x=>new{x.JobTitleId,x.Name}).FirstOrDefaultAsync(ct);
+         var assignedTitle=await d.FrameworkJobTitles.AsNoTracking().Where(x=>x.JobTitleId==pm.JobTitleId!.Value).Select(x=>new{x.JobTitleId,x.Name}).FirstOrDefaultAsync(ct);
          if(assignedTitle is not null)titleMap[assignedTitle.JobTitleId]=assignedTitle.Name;
      }
 

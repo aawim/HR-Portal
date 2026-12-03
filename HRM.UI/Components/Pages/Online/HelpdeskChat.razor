@@ -12,7 +12,7 @@
 @inject IJSRuntime JS
 @inject ILogger<HelpdeskChat> Logger
 
-<section class="w-full min-w-0 p-2 flex flex-col gap-2 text-slate-900 dark:text-slate-100">
+<section class="w-full min-w-0 p-2 flex flex-col gap-2 text-slate-900 dark:text-slate-100 @(useDhivehi ? "dhivehi-font" : "")" dir="@(useDhivehi ? "rtl" : "ltr")">
     @if (checkingAvailability)
     {
         <div class="mx-auto max-w-2xl w-full mt-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-500 shadow-xs">
@@ -55,6 +55,10 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ToggleLanguage" title="Switch English / Dhivehi">
+                <AppIcon Name="translate" Class="text-xs" />
+                <span>@(useDhivehi ? "English" : "ދިވެހި")</span>
+            </button>
             <a href="@StaffChatRoute" class="app-button app-button-secondary app-button-sm">
                 <AppIcon Name="chat" Class="text-xs" />
                 <span>Staff Chat</span>
@@ -529,6 +533,9 @@
     private HelpdeskAvailabilityDto availability = new(true, true, HelpdeskScopeModes.Global, null);
     private string ticketSearch = "";
     private string newCategory = "General", newSubject = "", newMessage = "", replyBody = "";
+    private bool useDhivehi;
+
+    private void ToggleLanguage() => useDhivehi = !useDhivehi;
     private string? error;
     private bool checkingAvailability = true, busy, disposed, isFullWidth, scroll, forceScroll, mobileShowList = true;
     private long composerBoundForId;

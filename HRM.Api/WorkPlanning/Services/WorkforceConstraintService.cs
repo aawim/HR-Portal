@@ -54,7 +54,8 @@ public sealed class WorkforceConstraintService(IDbContextFactory<HrmTeContext> f
                 if (matrices.Length == 0) continue;
                 var qualified = await db.JobPositions.AsNoTracking().Where(x => x.JobId == row.JobId && x.FromDate <= row.StartAt && (!x.ToDate.HasValue || x.ToDate >= row.StartAt))
                     .Join(db.Positions.AsNoTracking(), x => x.PositionId, x => x.PositionId, (x, p) => p.PositionMatrixId)
-                    .Join(db.PositionMatrices.AsNoTracking(), x => x, x => x.PositionMatrixId, (x, m) => m.JobMatrixId).AnyAsync(x => matrices.Contains(x), ct);
+                    .Join(db.PositionMatrices.AsNoTracking(), x => x, x => x.PositionMatrixId, (x, m) => m.JobMatrixId)
+                    .AnyAsync(x => x.HasValue && matrices.Contains(x.Value), ct);
                 if (!qualified) result.Add(new("QUALIFICATION_RULE", Severity(rule), $"Staff member {row.IndividualId} does not hold a position mapped to a required qualification matrix for duty {row.DutyOccurrenceId}.", row.DutyOccurrenceId, row.IndividualId));
             }
         }

@@ -171,6 +171,12 @@
                             </select>
                         </label>
                         <label class="block font-medium text-slate-700 dark:text-slate-300">
+                            Resource language
+                            <select @bind="importLanguage" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs">
+                                <option value="en">English</option><option value="dv" class="dhivehi-font">ދިވެހި (Dhivehi)</option>
+                            </select>
+                        </label>
+                        <label class="block font-medium text-slate-700 dark:text-slate-300">
                             Select File (.md or .txt, max 512 KB)
                             <InputFile OnChange="OnPolicyFileSelectedAsync" accept=".md,.txt,text/markdown,text/plain" class="mt-1 block w-full text-xs text-slate-600" />
                         </label>
@@ -234,6 +240,7 @@
     private bool loading = true, busy, showArticleModal, showImportModal;
     private HelpdeskArticleDto articleDraft = new();
     private string importCategory = "General";
+    private string importLanguage = "en";
     private List<ImportDraftItem> importedDrafts = [];
 
     private sealed class ImportDraftItem
@@ -321,6 +328,7 @@
     private void OpenImportModal()
     {
         importCategory = "General";
+        importLanguage = "en";
         importedDrafts = [];
         showImportModal = true;
     }
@@ -340,14 +348,14 @@
         {
             using var reader = new StreamReader(file.OpenReadStream(512 * 1024));
             var raw = await reader.ReadToEndAsync();
-            importedDrafts = ParsePolicySections(file.Name, raw);
+            importedDrafts = ParsePolicySections(file.Name, raw, importLanguage);
             if (importedDrafts.Count == 0)
                 error = "No readable text sections were found in the uploaded file.";
         }
         catch (Exception ex) { Fail(ex); }
     }
 
-    private static List<ImportDraftItem> ParsePolicySections(string fileName, string content)
+    private static List<ImportDraftItem> ParsePolicySections(string fileName, string content, string language)
     {
         var results = new List<ImportDraftItem>();
         var lines = content.Replace("\r\n", "\n").Split('\n');
@@ -367,11 +375,13 @@
                 .Select(m => m.Value)
                 .Distinct()
                 .Take(12);
+            var keywords = string.Join(", ", words);
+            if (language == "dv" && body.Contains("ޗުއްޓީ", StringComparison.Ordinal)) keywords = string.Join(", ", new[] { keywords, "leave, leaves, annual leave, sick leave" }.Where(x => !string.IsNullOrWhiteSpace(x)));
             results.Add(new ImportDraftItem
             {
                 Selected = true,
                 Title = cleanTitle,
-                Keywords = string.Join(", ", words),
+                Keywords = keywords,
                 Answer = body
             });
         }
@@ -412,6 +422,7 @@
                     Title = item.Title,
                     Keywords = item.Keywords,
                     Answer = item.Answer,
+                    LanguageCode = importLanguage,
                     IsActive = true,
                     SortOrder = order
                 });

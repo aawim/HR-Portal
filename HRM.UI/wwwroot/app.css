@@ -50,13 +50,17 @@ h1:focus {
     border-color: #929292;
 }
 
-.dhivehi-font {
-    font-family: 'DhivehiFont', sans-serif;
-}
-
 @font-face {
-    font-family: 'DhivehiFont';
+    font-family: 'Faruma';
     src: url('/fonts/Faruma.ttf') format('truetype');
     font-weight: normal;
     font-style: normal;
+    font-display: swap;
+}
+
+/* Apply Faruma to every Helpdesk child when Dhivehi mode is selected.
+   Utility classes elsewhere cannot replace the selected Dhivehi reading font. */
+.dhivehi-font,
+.dhivehi-font * {
+    font-family: 'Faruma', sans-serif !important;
 }

@@ -19,12 +19,9 @@ public sealed partial class PositionManagementService(IDbContextFactory<HrmTeCon
     {
         var actor=await ScopeAsync();await using var db=await factory.CreateDbContextAsync();var today=DateTime.UtcNow.AddHours(5).Date;
         var frameworks=await db.PositionFrameworks.OrderBy(x=>x.FrameworkId).Select(x=>new PositionFrameworkOption(x.FrameworkId,x.Code,x.Name,x.IsActive)).ToListAsync();
-        var rawMatrices=await(from m in db.PositionMatrices
-            join j0 in db.FrameworkJobMatrices on m.JobMatrixId equals (int?)j0.JobMatrixId into jg from j in jg.DefaultIfEmpty()
-            join t0 in db.FrameworkJobTitles on m.JobTitleId equals (int?)t0.JobTitleId into tg from t in tg.DefaultIfEmpty()
-            join s0 in db.Positions on m.SourcePositionId equals (int?)s0.PositionId into sg from s in sg.DefaultIfEmpty()
-            where m.OrganisationId==actor.Org&&m.IsActive&&m.EffectiveFrom<=today&&(!m.EffectiveTo.HasValue||m.EffectiveTo>=today)&&(j==null||j.IsActive)&&(t==null||t.IsActive)
-            orderby s!=null?s.Name:t.Name select new{m.PositionMatrixId,Name=s!=null?s.Name:t.Name+" · "+j.MatrixCode,BasicSalary=j==null?0:j.BasicSalary,m.JobMatrixStepId,m.ApprovedSlots,FrameworkId=j!=null?j.FrameworkId??0:s.PositionFrameworkId??0,JobMatrixId=m.JobMatrixId??0,MatrixCode=j==null?"Catalog":j.MatrixCode,JobTitle=s!=null?s.Name:t.Name,m.SourcePositionId,m.EffectiveFrom,m.EffectiveTo}).ToListAsync();
+        var rawMatrices=await(from m in db.PositionMatrices join j in db.FrameworkJobMatrices on m.JobMatrixId equals j.JobMatrixId join t in db.FrameworkJobTitles on m.JobTitleId equals t.JobTitleId
+            where m.OrganisationId==actor.Org&&m.IsActive&&m.EffectiveFrom<=today&&(!m.EffectiveTo.HasValue||m.EffectiveTo>=today)&&j.IsActive&&t.IsActive
+            orderby t.Name select new{m.PositionMatrixId,Name=t.Name+" · "+j.MatrixCode,j.BasicSalary,m.JobMatrixStepId,m.ApprovedSlots,FrameworkId=j.FrameworkId??0,m.JobMatrixId,j.MatrixCode,JobTitle=t.Name,m.EffectiveFrom,m.EffectiveTo}).ToListAsync();
         var matrixJobMap=rawMatrices.ToDictionary(x=>x.PositionMatrixId,x=>x.JobMatrixId);
         var stepIds=rawMatrices.Where(x=>x.JobMatrixStepId.HasValue).Select(x=>x.JobMatrixStepId!.Value).Distinct().ToList();
         var steps=await db.FrameworkJobMatrixSteps.AsNoTracking().Where(x=>stepIds.Contains(x.JobMatrixStepId)).ToDictionaryAsync(x=>x.JobMatrixStepId);
@@ -40,7 +37,7 @@ public sealed partial class PositionManagementService(IDbContextFactory<HrmTeCon
             var linked=positions.Where(p=>p.MatrixId==m.PositionMatrixId&&p.Active).ToList();
             var usedSlots=linked.Count(p=>p.CurrentStaff>0);
             var availableSlots=Math.Max(0,linked.Count-usedSlots);
-            return new PositionMatrixOption(m.PositionMatrixId,m.Name,m.BasicSalary,m.ApprovedSlots){FrameworkId=m.FrameworkId,JobMatrixId=m.JobMatrixId,JobMatrixCode=m.MatrixCode,JobTitle=m.JobTitle,UsedSlots=usedSlots,AvailableSlots=availableSlots,EffectiveFrom=m.EffectiveFrom,EffectiveTo=m.EffectiveTo,SourcePositionId=m.SourcePositionId};
+            return new PositionMatrixOption(m.PositionMatrixId,m.Name,m.BasicSalary,m.ApprovedSlots){FrameworkId=m.FrameworkId,JobMatrixId=m.JobMatrixId.GetValueOrDefault(),JobMatrixCode=m.MatrixCode,JobTitle=m.JobTitle,UsedSlots=usedSlots,AvailableSlots=availableSlots,EffectiveFrom=m.EffectiveFrom,EffectiveTo=m.EffectiveTo};
         }).ToList();
         return new(frameworks,matrices,positions,actor.Manage,actor.Super){
             Types=await db.PositionTypes.Where(x=>x.IsActive!=false).OrderBy(x=>x.Name).Select(x=>new PositionLookup(x.PositionTypeId,x.Name)).ToListAsync(),

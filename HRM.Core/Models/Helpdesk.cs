@@ -77,6 +77,44 @@ public sealed class HelpdeskArticle
     public DateTime UpdatedAtUtc { get; set; }
 }
 
+public static class HelpdeskBotResourceStatuses
+{
+    public const string Uploaded = "Uploaded";
+    public const string Processing = "Processing";
+    public const string Indexed = "Indexed";
+    public const string Published = "Published";
+    public const string Failed = "Failed";
+    public const string Archived = "Archived";
+}
+
+public sealed class HelpdeskBotResource
+{
+    public int Id { get; set; }
+    public int? OrganisationId { get; set; }
+    public string Title { get; set; } = "";
+    public string ContentType { get; set; } = "text/markdown";
+    public string Status { get; set; } = HelpdeskBotResourceStatuses.Uploaded;
+    public string SourceText { get; set; } = "";
+    public string? SourceUrl { get; set; }
+    public string? Version { get; set; }
+    public bool IsVerified { get; set; }
+    public string? ProcessingError { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? IndexedAtUtc { get; set; }
+    public ICollection<HelpdeskBotResourceChunk> Chunks { get; set; } = new List<HelpdeskBotResourceChunk>();
+}
+
+public sealed class HelpdeskBotResourceChunk
+{
+    public long Id { get; set; }
+    public int ResourceId { get; set; }
+    public int Sequence { get; set; }
+    public string Heading { get; set; } = "";
+    public string Keywords { get; set; } = "";
+    public string Content { get; set; } = "";
+    public HelpdeskBotResource Resource { get; set; } = null!;
+}
+
 public sealed class HelpdeskSettings
 {
     public int Id { get; set; } = 1;
