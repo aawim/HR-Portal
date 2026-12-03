@@ -100,7 +100,9 @@ IF COL_LENGTH('dbo.PAY_PayrollAdjustments', 'OperationLogId') IS NULL
     ALTER TABLE dbo.PAY_PayrollAdjustments ADD OperationLogId INT NULL;
 IF COL_LENGTH('dbo.PAY_PayrollAdjustments', 'RowVersion') IS NULL
     ALTER TABLE dbo.PAY_PayrollAdjustments ADD RowVersion ROWVERSION NOT NULL;
+");
 
+            migrationBuilder.Sql(@"
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_PAY_PayrollAdjustments_Org_Status_TargetPeriod' AND object_id = OBJECT_ID('dbo.PAY_PayrollAdjustments'))
     CREATE NONCLUSTERED INDEX IX_PAY_PayrollAdjustments_Org_Status_TargetPeriod ON dbo.PAY_PayrollAdjustments (OrganisationId, Status, TargetPayrollPeriodId);
 
