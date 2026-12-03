@@ -20,7 +20,17 @@ public static class PayrollReportValues
 
     public static bool IsEmployeeDeduction(SalaryComponentType type) =>
         type is >= SalaryComponentType.EmployeePension and <= SalaryComponentType.OtherDeduction ||
-        type is SalaryComponentType.AttendanceLatenessDeduction or SalaryComponentType.AttendanceAbsenceDeduction;
+        type is SalaryComponentType.AttendanceLatenessDeduction
+             or SalaryComponentType.AttendanceAbsenceDeduction
+             or SalaryComponentType.RecoveryDeduction
+             or SalaryComponentType.PensionAdjustment
+             or SalaryComponentType.TaxAdjustment;
+
+    public static bool IsEmployeeEarning(SalaryComponentType type) =>
+        (int)type <= 8 ||
+        type is SalaryComponentType.SalaryAdjustment
+             or SalaryComponentType.AllowanceAdjustment
+             or SalaryComponentType.AttendanceAllowance;
 
     public static decimal TaxableBase(PayrollEmployee employee)
     {

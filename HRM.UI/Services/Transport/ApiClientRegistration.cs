@@ -11,6 +11,20 @@ public static class ApiClientRegistration
     public static IServiceCollection AddHrmApiClients(this IServiceCollection services)
     {
         services.AddScoped<HRM.UI.Services.Payroll.PayrollOrganisationSelection>();
+        services.AddScoped<HRM.UI.Services.Payroll.IPayrollAdjustmentApiClient>(provider =>
+        {
+            var origins = provider.GetRequiredService<BackendOrigins>();
+            var handler = new CircuitBackendHandler(
+                provider.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>(),
+                provider.GetRequiredService<BackendSessionStore>(),
+                provider.GetRequiredService<IHttpClientFactory>(),
+                origins,
+                provider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                provider.GetRequiredService<ILogger<BackendSession>>());
+            return new HRM.UI.Services.Payroll.PayrollAdjustmentApiClient(
+                new HttpClient(handler) { BaseAddress = origins.Api },
+                provider.GetRequiredService<HRM.UI.Services.Payroll.PayrollOrganisationSelection>());
+        });
         services.AddScoped<IApiOperationClient>(provider =>
         {
             var redirecting = 0;

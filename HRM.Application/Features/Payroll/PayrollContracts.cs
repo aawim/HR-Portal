@@ -275,7 +275,9 @@ public sealed record InputAdjustmentItem(
     string Description,
     decimal Amount,
     bool IsAddition,
-    bool IsTaxable = true
+    bool IsTaxable = true,
+    bool IsPensionable = false,
+    string? SourceDetails = null
 );
 
 public sealed record PayrollStatutoryPolicy(

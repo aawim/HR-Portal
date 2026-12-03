@@ -52,25 +52,11 @@ public sealed class PayslipService : IPayslipService
             var frozen = snapshots.FirstOrDefault(s => s.PayrollRunId == r.PayrollRunId);
             var input = frozen == null ? null : JsonSerializer.Deserialize<EmployeePayrollInputItem>(frozen.SnapshotJson);
             var period = r.PayrollRun!.PayrollPeriod!;
-            var earnings = r.Lines.Where(l => l.ComponentType == SalaryComponentType.BasicSalary ||
-                                              l.ComponentType == SalaryComponentType.FixedAllowance ||
-                                              l.ComponentType == SalaryComponentType.VariableAllowance ||
-                                              l.ComponentType == SalaryComponentType.DutyAllowance ||
-                                              l.ComponentType == SalaryComponentType.ShiftAllowance ||
-                                              l.ComponentType == SalaryComponentType.Overtime ||
-                                              l.ComponentType == SalaryComponentType.Bonus ||
-                                              l.ComponentType == SalaryComponentType.Reimbursement)
+            var earnings = r.Lines.Where(l => PayrollReportValues.IsEmployeeEarning(l.ComponentType))
                 .Select(l => new PayrollLineDto(l.PayrollLineId, l.PayrollEmployeeId, l.ComponentCode, l.ComponentName, l.ComponentType, l.Rate, l.Units, l.CalculatedAmount, l.IsTaxable, l.IsPensionable, l.SourceReference))
                 .ToList();
 
-            var deductions = r.Lines.Where(l => l.ComponentType == SalaryComponentType.EmployeePension ||
-                                                l.ComponentType == SalaryComponentType.EmployeeTax ||
-                                                l.ComponentType == SalaryComponentType.UnpaidLeaveDeduction ||
-                                                l.ComponentType == SalaryComponentType.SalaryAdvanceDeduction ||
-                                                l.ComponentType == SalaryComponentType.LoanDeduction ||
-                                                l.ComponentType == SalaryComponentType.OtherDeduction ||
-                                                l.ComponentType == SalaryComponentType.AttendanceLatenessDeduction ||
-                                                l.ComponentType == SalaryComponentType.AttendanceAbsenceDeduction)
+            var deductions = r.Lines.Where(l => PayrollReportValues.IsEmployeeDeduction(l.ComponentType))
                 .Select(l => new PayrollLineDto(l.PayrollLineId, l.PayrollEmployeeId, l.ComponentCode, l.ComponentName, l.ComponentType, l.Rate, l.Units, l.CalculatedAmount, l.IsTaxable, l.IsPensionable, l.SourceReference))
                 .ToList();
 
@@ -144,7 +130,7 @@ public sealed class PayslipService : IPayslipService
             .FirstOrDefaultAsync(s => s.PayrollRunId == r.PayrollRunId && s.IndividualId == r.IndividualId);
         var input = frozen == null ? null : JsonSerializer.Deserialize<EmployeePayrollInputItem>(frozen.SnapshotJson);
         var period = r.PayrollRun!.PayrollPeriod!;
-        var earnings = r.Lines.Where(l => (int)l.ComponentType <= 8)
+        var earnings = r.Lines.Where(l => PayrollReportValues.IsEmployeeEarning(l.ComponentType))
             .Select(l => new PayrollLineDto(l.PayrollLineId, l.PayrollEmployeeId, l.ComponentCode, l.ComponentName, l.ComponentType, l.Rate, l.Units, l.CalculatedAmount, l.IsTaxable, l.IsPensionable, l.SourceReference))
             .ToList();
 

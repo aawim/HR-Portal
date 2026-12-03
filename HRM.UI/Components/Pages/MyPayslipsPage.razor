@@ -135,10 +135,10 @@
                 </div>
             </div>
 
-            <!-- Earnings Table -->
+            <!-- Earnings Table (Regular Payments & Positive Adjustments Displayed Separately) -->
             <div>
                 <div class="text-xs font-bold text-slate-900 mb-1 flex items-center justify-between">
-                    <span>Earnings</span>
+                    <span>Payments &amp; Adjustments</span>
                     <span class="text-emerald-700">Gross: @selectedPayslip.GrossEarnings.ToString("N2") MVR</span>
                 </div>
                 <div class="rounded-lg border border-slate-200 overflow-hidden">
@@ -150,22 +150,44 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach (var e in selectedPayslip.Earnings)
+                            @foreach (var e in selectedPayslip.Earnings.Where(x => !IsAdjustmentLine(x)))
                             {
                                 <tr>
                                     <td class="p-2 text-slate-800">@e.ComponentName</td>
                                     <td class="p-2 text-right font-semibold text-emerald-700">@e.CalculatedAmount.ToString("N2")</td>
                                 </tr>
                             }
+                            @{
+                                var positiveAdjustments = selectedPayslip.Earnings.Where(IsAdjustmentLine).ToList();
+                            }
+                            @if (positiveAdjustments.Count > 0)
+                            {
+                                <tr class="bg-emerald-50/50">
+                                    <td colspan="2" class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-800">Salary &amp; Allowance Adjustments</td>
+                                </tr>
+                                @foreach (var adj in positiveAdjustments)
+                                {
+                                    <tr>
+                                        <td class="p-2 text-slate-800">
+                                            <div class="font-medium">@adj.ComponentName</div>
+                                            @if (!string.IsNullOrWhiteSpace(adj.SourceReference))
+                                            {
+                                                <div class="text-[11px] text-slate-500">@adj.SourceReference</div>
+                                            }
+                                        </td>
+                                        <td class="p-2 text-right font-semibold text-emerald-700">+@adj.CalculatedAmount.ToString("N2")</td>
+                                    </tr>
+                                }
+                            }
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Deductions Table -->
+            <!-- Deductions Table (Statutory Deductions & Adjustment Recoveries Displayed Separately) -->
             <div>
                 <div class="text-xs font-bold text-slate-900 mb-1 flex items-center justify-between">
-                    <span>Deductions</span>
+                    <span>Deductions &amp; Recoveries</span>
                     <span class="text-amber-700">Total Deductions: @selectedPayslip.TotalDeductions.ToString("N2") MVR</span>
                 </div>
                 <div class="rounded-lg border border-slate-200 overflow-hidden">
@@ -177,7 +199,7 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach (var d in selectedPayslip.Deductions)
+                            @foreach (var d in selectedPayslip.Deductions.Where(x => !IsAdjustmentLine(x)))
                             {
                                 <tr>
                                     <td class="p-2 text-slate-800">@d.ComponentName
@@ -188,6 +210,28 @@
                                     </td>
                                     <td class="p-2 text-right font-semibold text-amber-700">@d.CalculatedAmount.ToString("N2")</td>
                                 </tr>
+                            }
+                            @{
+                                var recoveryAdjustments = selectedPayslip.Deductions.Where(IsAdjustmentLine).ToList();
+                            }
+                            @if (recoveryAdjustments.Count > 0)
+                            {
+                                <tr class="bg-rose-50/50">
+                                    <td colspan="2" class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-800">Adjustment Recoveries &amp; Reversals</td>
+                                </tr>
+                                @foreach (var rec in recoveryAdjustments)
+                                {
+                                    <tr>
+                                        <td class="p-2 text-slate-800">
+                                            <div class="font-medium">@rec.ComponentName</div>
+                                            @if (!string.IsNullOrWhiteSpace(rec.SourceReference))
+                                            {
+                                                <div class="text-[11px] text-slate-500">@rec.SourceReference</div>
+                                            }
+                                        </td>
+                                        <td class="p-2 text-right font-semibold text-rose-700">-@rec.CalculatedAmount.ToString("N2")</td>
+                                    </tr>
+                                }
                             }
                         </tbody>
                     </table>
@@ -250,6 +294,14 @@
             isLoading = false;
         }
     }
+
+    private static bool IsAdjustmentLine(PayrollLineItemRow line) =>
+        line.ComponentType is (int)SalaryComponentType.SalaryAdjustment
+            or (int)SalaryComponentType.AllowanceAdjustment
+            or (int)SalaryComponentType.PensionAdjustment
+            or (int)SalaryComponentType.TaxAdjustment
+            or (int)SalaryComponentType.RecoveryDeduction
+        || (line.SourceReference?.StartsWith("AdjId:", StringComparison.OrdinalIgnoreCase) ?? false);
 
     private static string GetMonthName(int month) => month switch
     {

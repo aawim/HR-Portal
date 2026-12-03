@@ -21,4 +21,16 @@ public partial class HrmTeContext
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<PayrollAuditEvent> PayrollAuditEvents => Set<PayrollAuditEvent>();
     public DbSet<PayrollBackgroundJob> PayrollBackgroundJobs => Set<PayrollBackgroundJob>();
+
+    // Enterprise Salary Revision & Payroll Adjustment Engine
+    public DbSet<PayComponentPeriodPolicy> PayComponentPeriodPolicies => Set<PayComponentPeriodPolicy>();
+    public DbSet<PayComponentPolicy> PayComponentPolicies => Set<PayComponentPolicy>();
+    public DbSet<EmployeeRemunerationHistory> EmployeeRemunerationHistories => Set<EmployeeRemunerationHistory>();
+    public DbSet<RemunerationRevision> RemunerationRevisions => Set<RemunerationRevision>();
+    public DbSet<RemunerationRevisionItem> RemunerationRevisionItems => Set<RemunerationRevisionItem>();
+    public DbSet<PayrollAdjustmentDetail> PayrollAdjustmentDetails => Set<PayrollAdjustmentDetail>();
+    public DbSet<AdjustmentReason> AdjustmentReasons => Set<AdjustmentReason>();
+    public DbSet<PayrollAdjustmentApproval> PayrollAdjustmentApprovals => Set<PayrollAdjustmentApproval>();
+    public DbSet<PayrollCalculationSnapshot> PayrollCalculationSnapshots => Set<PayrollCalculationSnapshot>();
+    public DbSet<RemunerationChangeOutbox> RemunerationChangeOutbox => Set<RemunerationChangeOutbox>();
 }

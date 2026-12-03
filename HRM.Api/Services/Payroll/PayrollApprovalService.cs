@@ -125,6 +125,18 @@ public sealed class PayrollApprovalService : IPayrollApprovalService
             adjustment.UpdatedAtUtc = DateTime.UtcNow;
         }
 
+        // Lock applied payroll adjustments as immutable Finalised records
+        var appliedAdjustments = await db.PayrollAdjustments
+            .Where(a => a.OrganisationId == organisationId &&
+                        a.PayrollRunId == payrollRunId &&
+                        (a.Status == PayrollAdjustmentStatus.AppliedToPayroll || a.Status == PayrollAdjustmentStatus.Approved))
+            .ToListAsync();
+        foreach (var padj in appliedAdjustments)
+        {
+            padj.Status = PayrollAdjustmentStatus.Finalised;
+            padj.UpdatedAtUtc = DateTime.UtcNow;
+        }
+
         // Confirm Goods Loan Deductions
         var glLines = await db.PayrollLines
             .Where(l => l.PayrollRunId == payrollRunId && l.ComponentCode == "GL_DED")

@@ -309,10 +309,14 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                                                Store = store
                                            }).ToListAsync();
 
-        // 8. Adjustments
+        // 8. Adjustments (only Approved adjustments for this period, or already attached to this run)
         var adjustments = await db.PayrollAdjustments
-            .AsNoTracking()
-            .Where(adj => adj.OrganisationId == organisationId && jobIds.Contains(adj.JobId) && (adj.PayrollRunId == null || adj.PayrollRunId == payrollRunId))
+            .Where(adj => adj.OrganisationId == organisationId &&
+                          jobIds.Contains(adj.JobId) &&
+                          (adj.Status == PayrollAdjustmentStatus.Approved ||
+                           (adj.Status == PayrollAdjustmentStatus.AppliedToPayroll && adj.PayrollRunId == payrollRunId)) &&
+                          (adj.TargetPayrollPeriodId == null || adj.TargetPayrollPeriodId == currentRun.PayrollPeriodId) &&
+                          (adj.PayrollRunId == null || adj.PayrollRunId == payrollRunId))
             .ToListAsync();
 
         // 9. Verified Attendance Deductions (Maldives Civil Service lateness, full-day absence, partial/early absence)
@@ -484,18 +488,29 @@ public sealed class PayrollSnapshotService : IPayrollSnapshotService
                 ));
             }
 
-            // Cash adjustments, including Ramadan allowance, are taxable remuneration.
+            // Cash adjustments, including Ramadan allowance and approved revision/manual adjustments
             var empAdjustments = new List<InputAdjustmentItem>();
             foreach (var adj in adjustments.Where(x => x.JobId == job.JobId))
             {
+                string? sourceInfo = !string.IsNullOrWhiteSpace(adj.ReasonText)
+                    ? $"{adj.OriginType} | {adj.ReasonText}"
+                    : adj.OriginType.ToString();
                 empAdjustments.Add(new InputAdjustmentItem(
                     AdjustmentId: adj.PayrollAdjustmentId,
                     ComponentCode: adj.ComponentCode,
                     Description: adj.Description,
                     Amount: adj.Amount,
                     IsAddition: adj.IsAddition,
-                    IsTaxable: true
+                    IsTaxable: adj.IsTaxable,
+                    IsPensionable: adj.IsPensionable,
+                    SourceDetails: sourceInfo
                 ));
+                if (adj.Status == PayrollAdjustmentStatus.Approved)
+                {
+                    adj.PayrollRunId = payrollRunId;
+                    adj.Status = PayrollAdjustmentStatus.AppliedToPayroll;
+                    adj.UpdatedAtUtc = DateTime.UtcNow;
+                }
             }
 
             // Attendance Deductions

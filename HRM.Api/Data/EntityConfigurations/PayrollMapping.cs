@@ -191,7 +191,26 @@ public sealed class PayrollMapping :
         b.Property(x => x.ComponentCode).HasMaxLength(50);
         b.Property(x => x.Description).HasMaxLength(250);
         b.Property(x => x.Amount).HasPrecision(18, 2);
+        b.Property(x => x.AdjustmentCode).HasMaxLength(60);
+        b.Property(x => x.Rate).HasPrecision(18, 4);
+        b.Property(x => x.Quantity).HasPrecision(18, 4);
+        b.Property(x => x.OriginalCalculatedAmount).HasPrecision(18, 2);
+        b.Property(x => x.ManualAdjustmentAmount).HasPrecision(18, 2);
+        b.Property(x => x.FinalPayableAmount).HasPrecision(18, 2);
+        b.Property(x => x.ReasonText).HasMaxLength(300);
+        b.Property(x => x.Remarks).HasMaxLength(1000);
+        b.Property(x => x.SupportingDocumentRef).HasMaxLength(500);
+        b.Property(x => x.IdempotencyKey).HasMaxLength(160);
+        b.Property(x => x.PolicyVersion).HasMaxLength(40);
+        b.Property(x => x.RejectionReason).HasMaxLength(500);
+        b.Property(x => x.RowVersion).IsRowVersion();
+
         b.HasIndex(x => new { x.OrganisationId, x.JobId, x.PayrollRunId });
+        b.HasIndex(x => new { x.OrganisationId, x.Status, x.TargetPayrollPeriodId });
+        b.HasIndex(x => new { x.OrganisationId, x.IndividualId, x.ComponentCode });
+        b.HasIndex(x => new { x.OrganisationId, x.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("[IdempotencyKey] IS NOT NULL");
     }
 
     public void Configure(EntityTypeBuilder<PaymentBatch> b)

@@ -281,6 +281,14 @@ public static class BackendServiceRegistration
 
         // Payroll & Compensation Services
         services.AddSingleton<HRM.Application.Features.Payroll.IPayrollCalculationEngine, HRM.Application.Features.Payroll.PayrollCalculationEngine>();
+        services.AddSingleton<HRM.Application.Features.Payroll.IPayComponentPeriodResolver, HRM.Application.Features.Payroll.PayComponentPeriodResolver>();
+        services.AddSingleton<HRM.Application.Features.Payroll.IPayrollAdjustmentCalculator, HRM.Application.Features.Payroll.PayrollAdjustmentCalculator>();
+        services.AddScoped<HRM.Application.Features.Payroll.IRemunerationHistoryService, HRM.Services.Payroll.RemunerationHistoryService>();
+        services.AddScoped<HRM.Application.Features.Payroll.IRemunerationRevisionService, HRM.Services.Payroll.RemunerationRevisionService>();
+        services.AddScoped<HRM.Application.Features.Payroll.IPayrollAdjustmentService, HRM.Services.Payroll.PayrollAdjustmentService>();
+        services.AddScoped<HRM.Application.Features.Payroll.IManualPayrollAdjustmentService, HRM.Services.Payroll.ManualPayrollAdjustmentService>();
+        services.AddScoped<HRM.Application.Features.Payroll.IRetroactivePayrollService, HRM.Services.Payroll.RetroactivePayrollService>();
+        services.AddScoped<HRM.Application.Features.Payroll.IPayrollReconciliationService, HRM.Services.Payroll.PayrollReconciliationService>();
         services.AddScoped<HRM.Application.Features.Payroll.IPayrollQueueService, HRM.Services.Payroll.PayrollQueueService>();
         services.AddScoped<HRM.Application.Features.Payroll.IPayrollSnapshotService, HRM.Services.Payroll.PayrollSnapshotService>();
         services.AddScoped<HRM.Application.Features.Payroll.IPayrollProcessor, HRM.Services.Payroll.PayrollProcessor>();

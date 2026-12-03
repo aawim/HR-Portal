@@ -183,25 +183,32 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         // 4. Adjustments (Additions)
         decimal totalAdditionAdjustments = 0m;
         decimal taxableAdditionAdjustments = 0m;
+        decimal pensionableAdjustmentDelta = 0m;
         foreach (var adj in input.Adjustments.Where(x => x.IsAddition))
         {
             // Ramadan allowance is a taxable lump-sum payment (MIRA 601 instructions).
             bool isTaxableAdj = adj.IsTaxable || adj.ComponentCode.Contains("RAMADAN", StringComparison.OrdinalIgnoreCase);
+            var adjCompType = adj.ComponentCode.Equals("BASIC", StringComparison.OrdinalIgnoreCase) || adj.ComponentCode.Contains("SAL", StringComparison.OrdinalIgnoreCase)
+                ? SalaryComponentType.SalaryAdjustment
+                : adj.ComponentCode.StartsWith("ALLW", StringComparison.OrdinalIgnoreCase) || adj.ComponentCode.Contains("ALLOW", StringComparison.OrdinalIgnoreCase)
+                    ? SalaryComponentType.AllowanceAdjustment
+                    : SalaryComponentType.Bonus;
             lines.Add(new PayrollLineDto(
                 0,
                 0,
                 adj.ComponentCode,
                 adj.Description,
-                SalaryComponentType.Bonus,
+                adjCompType,
                 adj.Amount,
                 1.0m,
                 adj.Amount,
                 IsTaxable: isTaxableAdj,
-                IsPensionable: false,
-                $"AdjId: {adj.AdjustmentId}"
+                IsPensionable: adj.IsPensionable,
+                string.IsNullOrWhiteSpace(adj.SourceDetails) ? $"AdjId: {adj.AdjustmentId}" : $"AdjId: {adj.AdjustmentId} | {adj.SourceDetails}"
             ));
             totalAdditionAdjustments += adj.Amount;
             if (isTaxableAdj) taxableAdditionAdjustments += adj.Amount;
+            if (adj.IsPensionable) pensionableAdjustmentDelta += adj.Amount;
         }
 
         // 4a. Final-settlement benefits (non-taxable, non-pensionable terminal payments).
@@ -362,7 +369,10 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
         // Basic Salary and Step are selected.
         decimal frameworkSalaryBase = pensionIncludesBasic || pensionIncludesStep ? adjustedBasicSalary : 0m;
         decimal frameworkJobAllowanceBase = pensionIncludesJobAllowance ? Math.Max(0m, input.FrameworkJobAllowance) : 0m;
-        decimal pensionBase = pensionEligible ? (frameworkSalaryBase + frameworkJobAllowanceBase + pensionableAllowances) : 0m;
+        decimal negativePensionableAdjustments = input.Adjustments.Where(x => !x.IsAddition && x.IsPensionable).Sum(x => x.Amount);
+        decimal pensionBase = pensionEligible
+            ? Math.Max(0m, frameworkSalaryBase + frameworkJobAllowanceBase + pensionableAllowances + pensionableAdjustmentDelta - negativePensionableAdjustments)
+            : 0m;
         decimal employeePension = pensionEligible ? decimal.Round(pensionBase * employeePensionRate, 2, MidpointRounding.AwayFromZero) : 0m;
         decimal employerPension = pensionEligible ? decimal.Round(pensionBase * employerPensionRate, 2, MidpointRounding.AwayFromZero) : 0m;
 
@@ -424,7 +434,7 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
             totalAgreementDeductions += ded.DueAmount;
         }
 
-        // 8. Adjustments (Deductions)
+        // 8. Adjustments (Deductions / Recoveries)
         decimal totalDeductionAdjustments = 0m;
         foreach (var adj in input.Adjustments.Where(x => !x.IsAddition))
         {
@@ -433,13 +443,13 @@ public sealed class PayrollCalculationEngine : IPayrollCalculationEngine
                 0,
                 adj.ComponentCode,
                 adj.Description,
-                SalaryComponentType.OtherDeduction,
+                SalaryComponentType.RecoveryDeduction,
                 adj.Amount,
                 1.0m,
                 adj.Amount,
                 IsTaxable: false,
-                IsPensionable: false,
-                $"AdjId: {adj.AdjustmentId}"
+                IsPensionable: adj.IsPensionable,
+                string.IsNullOrWhiteSpace(adj.SourceDetails) ? $"AdjId: {adj.AdjustmentId}" : $"AdjId: {adj.AdjustmentId} | {adj.SourceDetails}"
             ));
             totalDeductionAdjustments += adj.Amount;
         }
