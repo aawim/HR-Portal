@@ -42,6 +42,11 @@ public partial class PermissionSettingsService
         new("Communication.Manage", "Manage Communication Hub", "Manage communication integrations, destinations, automation and delivery within the current tenant. Approved Admin Portal access is also required.", "Admin", "Settings"),
         new("Helpdesk.Agent", "Helpdesk Support Center Access", "Access the Online Portal Helpdesk Support Center (/online/support-center) to communicate with users, take over escalated bot chats, and save replies to the Knowledge Base.", "Online", "Intranet"),
         new("Helpdesk.Manage", "Manage Helpdesk Support", "Full Helpdesk Support Center access to manage live chats, resolve escalated conversations, and save articles to the Knowledge Base.", "Admin", "Settings"),
+        new("Organisation.Iam.Manage", "Manage Organisation IAM", "Manage organisation memberships, access roles, invitations, authentication policy, sessions, and temporary access.", "Admin", "Organisation IAM"),
+        new("Organisation.TemplateCentre.Manage", "Manage Template Centre", "Manage organisation templates, solution packs, rotations, and default assignment policies.", "Admin", "Template Centre"),
+        new("Organisation.Onboarding.Manage", "Manage Organisation Onboarding", "Run and manage the organisation onboarding wizard, previews, provisioning jobs, and onboarding drafts.", "Admin", "Onboarding Wizard"),
+        new("Organisation.EnterpriseSettings.Manage", "Manage Enterprise Settings", "Manage organisation-wide enterprise settings, dashboards, command configuration, and settings history.", "Admin", "Enterprise Settings"),
+        new("Organisation.ThemeStudio.Manage", "Manage Theme Studio", "Create, publish, roll back, and manage organisation branding themes.", "Admin", "Theme Studio"),
         .. HRM.TalentManagement.Domain.Constants.TalentPermissions.AllDefinitions.Select(d => new CanonicalPermissionSpec(d.Key, d.Name, d.Description, "Admin", "HR")),
         // Individual & Identity
         new("Individual.View", "View Individual Registry", "View individual personal records and registry profiles.", "Admin", "HR"),

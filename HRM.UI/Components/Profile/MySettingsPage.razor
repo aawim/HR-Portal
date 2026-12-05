@@ -4,9 +4,9 @@
 @using HRM.Core.DTOs.Settings
 @using HRM.UI.Services
 @attribute [Authorize]
-@rendermode InteractiveServer
 
 @inject EnterpriseSettingsApiClient SettingsApi
+@inject IJSRuntime JS
 
 <PageTitle>My Settings - PeopleAxis</PageTitle>
 
@@ -123,9 +123,16 @@
 
     private async Task LoadAsync()
     {
-        _settings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
-        _widgets = (await SettingsApi.GetWidgetsAsync()).ToList();
-        _layout = await SettingsApi.GetDashboardLayoutAsync("Employee");
+        try
+        {
+            _settings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
+            _widgets = (await SettingsApi.GetWidgetsAsync()).ToList();
+            _layout = await SettingsApi.GetDashboardLayoutAsync("Employee");
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Unable to load My Settings (ensure HRM.Api is restarted): {ex.Message}";
+        }
     }
 
     private async Task SavePrefAsync(string key, string value)
@@ -133,7 +140,8 @@
         try
         {
             await SettingsApi.SetUserOrganisationPreferenceAsync(key, value);
-            _statusMessage = $"Saved organisation preference '{key}' = {value}.";
+            await ApplySettingLiveAsync(key, value);
+            _statusMessage = $"Saved and applied organisation preference '{key}' = {value}.";
             await LoadAsync();
         }
         catch (Exception ex) { _statusMessage = $"Update blocked by policy: {ex.Message}"; }
@@ -144,10 +152,25 @@
         try
         {
             await SettingsApi.SetUserGlobalPreferenceAsync(key, value);
-            _statusMessage = $"Saved global preference '{key}' = {value}.";
+            await ApplySettingLiveAsync(key, value);
+            _statusMessage = $"Saved and applied global preference '{key}' = {value}.";
             await LoadAsync();
         }
         catch (Exception ex) { _statusMessage = $"Update failed: {ex.Message}"; }
+    }
+
+    private async Task ApplySettingLiveAsync(string key, string value)
+    {
+        if (key == "appearance.mode")
+            await JS.InvokeVoidAsync("hrmTheme.set", value.ToLowerInvariant());
+        else if (key == "appearance.density")
+            await JS.InvokeVoidAsync("hrmTheme.setDensity", value);
+        else if (key == "accessibility.high_contrast")
+            await JS.InvokeVoidAsync("hrmTheme.setContrast", value == "true");
+        else if (key == "accessibility.reduced_motion")
+            await JS.InvokeVoidAsync("hrmTheme.setReducedMotion", value == "true");
+        else if (key == "regional.language")
+            await JS.InvokeVoidAsync("hrmTheme.setDirection", value);
     }
 
     private async Task ResetPrefAsync(string key)

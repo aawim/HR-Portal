@@ -533,14 +533,16 @@
 
     private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
+        if (disposed) return;
         if (IsOnFullHelpdeskPage && isOpen)
         {
             CloseWidget();
         }
         _ = InvokeAsync(async () =>
         {
+            if (disposed) return;
             await CheckAvailabilityAsync();
-            StateHasChanged();
+            if (!disposed) StateHasChanged();
         });
     }
 

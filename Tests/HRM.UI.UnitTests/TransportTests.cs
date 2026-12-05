@@ -242,6 +242,22 @@ public sealed class TransportTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SendAsync(new(HttpMethod.Get, "https://other.example/api/v1/session/identity"), default));
     }
 
+    [Theory]
+    [InlineData("api/iam/org/dashboard")]
+    [InlineData("api/provisioning/organisation/dashboard")]
+    [InlineData("api/settings/themes/active")]
+    [InlineData("api/multi-industry/profiles/current")]
+    [InlineData("api/integrations/connections")]
+    public async Task Credential_handler_permits_administration_routes_on_the_configured_backend(string path)
+    {
+        using var http = new HttpClient(new RecordingHandler(_ => Task.FromResult(Json(true)))) { BaseAddress = Origin };
+        using var session = new BackendSession(http, Origin);
+
+        using var response = await session.SendAsync(new(HttpMethod.Get, path), default);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task Circuit_client_forwards_a_fresh_request_message_to_the_backend_client()
     {

@@ -17,6 +17,8 @@
 @inject AuthenticationStateProvider AuthenticationProvider
 @inject IUserContextService EmployeeContext
 @inject HRM.Application.Interfaces.SaaS.IBrandingService BrandingService
+@inject HRM.UI.Services.EnterpriseSettingsApiClient SettingsApi
+@inject IJSRuntime JS
 
 <div class="app-shell flex h-screen bg-slate-50 @ShellContextClass">
 
@@ -224,6 +226,7 @@
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        if (_disposed) return;
         mobileNavOpen = false;
 
         if (!_revertingCrossPortal && _isAuthenticated && !_checkingAccess)
@@ -249,7 +252,7 @@
         }
 
         _lastAllowedUri = args.Location;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
     }
 
 
@@ -298,7 +301,70 @@
         }
     }
 
-    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+    private bool _themeHydrated;
+    private bool _disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_disposed && !_themeHydrated && _isAuthenticated && !_checkingAccess && HasSystemAccess)
+        {
+            _themeHydrated = true;
+            await HydrateActiveThemeAsync();
+        }
+    }
+
+    private async Task HydrateActiveThemeAsync()
+    {
+        try
+        {
+            var theme = await SettingsApi.GetActiveThemeAsync();
+            if (theme is not null)
+            {
+                var tokens = new Dictionary<string, string>
+                {
+                    ["--pa-primary"] = theme.PrimaryColor,
+                    ["--pa-primary-hover"] = theme.PrimaryHoverColor,
+                    ["--pa-secondary"] = theme.SecondaryColor,
+                    ["--pa-accent"] = theme.AccentColor,
+                    ["--pa-tenant-primary"] = theme.PrimaryColor,
+                    ["--pa-tenant-secondary"] = theme.SecondaryColor,
+                    ["--pa-tenant-accent"] = theme.AccentColor,
+                    ["--pa-sidebar-bg"] = theme.SidebarBackground,
+                    ["--app-focus-ring"] = theme.PrimaryColor
+                };
+                if (!string.Equals(theme.DefaultAppearanceMode, "Dark", StringComparison.OrdinalIgnoreCase))
+                {
+                    tokens["--app-page-bg"] = theme.AppBackground;
+                }
+                await JS.InvokeVoidAsync("hrmTheme.applyTenantTokens", tokens);
+            }
+
+            var settings = await SettingsApi.GetEffectiveSettingsAsync();
+            foreach (var s in settings)
+            {
+                if (s.Key == "appearance.mode")
+                    await JS.InvokeVoidAsync("hrmTheme.set", s.EffectiveValue.ToLowerInvariant());
+                else if (s.Key == "appearance.density")
+                    await JS.InvokeVoidAsync("hrmTheme.setDensity", s.EffectiveValue);
+                else if (s.Key == "accessibility.high_contrast")
+                    await JS.InvokeVoidAsync("hrmTheme.setContrast", s.EffectiveValue == "true");
+                else if (s.Key == "accessibility.reduced_motion")
+                    await JS.InvokeVoidAsync("hrmTheme.setReducedMotion", s.EffectiveValue == "true");
+                else if (s.Key == "regional.language")
+                    await JS.InvokeVoidAsync("hrmTheme.setDirection", s.EffectiveValue);
+            }
+        }
+        catch
+        {
+            // Keep first-paint browser theme if API is unreachable during startup.
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 
 
 }

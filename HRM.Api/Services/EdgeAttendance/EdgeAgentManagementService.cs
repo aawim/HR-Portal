@@ -17,19 +17,34 @@ public sealed class EdgeAgentManagementService(
     IUserAccessService access,
     EdgeAttendanceIngestionService ingestionService) : EdgeAgentManagementContracts.IOperations
 {
-    private async Task<int?> Guard()
+    private sealed record GuardScope(int? IndividualId, bool IsPlatformWide, int CallerOrganisationId);
+
+    private async Task<GuardScope> GuardScopeAsync()
     {
         var a = await access.RequireContextAsync();
-        if (!a.IsSuperAdministrator && !await access.HasPermissionAsync("Edge.Agent.Manage") && !await access.HasUserGroupAsync("Developer"))
+        var isDeveloper = await access.HasUserGroupAsync("Developer");
+        var isPlatformWide = a.IsSuperAdministrator || isDeveloper;
+        if (!isPlatformWide && !await access.HasPermissionAsync("Edge.Agent.Manage"))
             throw new UnauthorizedAccessException("MDS Superadmin, Developer, or Edge.Agent.Manage is required.");
-        return a.IndividualId;
+
+        var callerOrgId = a.Organisation?.OrganisationBusinessEntityId ?? a.BusinessEntityId;
+        if (!isPlatformWide && callerOrgId <= 0)
+            throw new UnauthorizedAccessException("An active organisation context is required to manage attendance devices.");
+
+        return new GuardScope(a.IndividualId, isPlatformWide, callerOrgId);
     }
+
+    private async Task<int?> Guard() => (await GuardScopeAsync()).IndividualId;
 
     public async Task<IReadOnlyList<HRM.DTOs.Organisation.OrganisationSettingsOption>> ListOrganisationsAsync(CancellationToken ct = default)
     {
-        await Guard();
+        var scope = await GuardScopeAsync();
         await using var db = await factory.CreateDbContextAsync(ct);
-        return await db.Organisations.AsNoTracking()
+        var query = db.Organisations.AsNoTracking();
+        if (!scope.IsPlatformWide)
+            query = query.Where(o => o.BusinessEntityID == scope.CallerOrganisationId);
+
+        return await query
             .OrderBy(o => o.OrganisationName)
             .Select(o => new HRM.DTOs.Organisation.OrganisationSettingsOption(o.BusinessEntityID, o.OrganisationName))
             .ToListAsync(ct);
@@ -37,9 +52,13 @@ public sealed class EdgeAgentManagementService(
 
     public async Task<IReadOnlyList<EdgeAgentSummaryDto>> ListAsync(CancellationToken ct = default)
     {
-        await Guard();
+        var scope = await GuardScopeAsync();
         await using var db = await factory.CreateDbContextAsync(ct);
-        var agents = await db.EdgeAttendanceAgents.AsNoTracking().OrderBy(x => x.AgentIdentifier).Select(x => new EdgeAgentSummaryDto(
+        var query = db.EdgeAttendanceAgents.AsNoTracking();
+        if (!scope.IsPlatformWide)
+            query = query.Where(x => x.OrganisationId == scope.CallerOrganisationId);
+
+        var agents = await query.OrderBy(x => x.AgentIdentifier).Select(x => new EdgeAgentSummaryDto(
             x.EdgeAttendanceAgentId,
             x.AgentIdentifier,
             x.OrganisationId,
@@ -72,9 +91,13 @@ public sealed class EdgeAgentManagementService(
 
     public async Task<IReadOnlyList<EdgeAttendanceDeviceDto>> ListDevicesAsync(CancellationToken ct = default)
     {
-        await Guard();
+        var scope = await GuardScopeAsync();
         await using var db = await factory.CreateDbContextAsync(ct);
-        return await db.AttendanceDevices.AsNoTracking().OrderBy(x => x.OrganisationId).ThenBy(x => x.Location).Select(x => new EdgeAttendanceDeviceDto(
+        var query = db.AttendanceDevices.AsNoTracking();
+        if (!scope.IsPlatformWide)
+            query = query.Where(x => x.OrganisationId == scope.CallerOrganisationId);
+
+        return await query.OrderBy(x => x.OrganisationId).ThenBy(x => x.Location).Select(x => new EdgeAttendanceDeviceDto(
             x.AttendanceDeviceId,
             x.Ipaddress,
             x.Port,
@@ -159,9 +182,11 @@ public sealed class EdgeAgentManagementService(
 
     public async Task<ServiceResult> SaveDeviceConfigurationAsync(EdgeAttendanceDeviceConfigurationInput i, CancellationToken ct = default)
     {
-        await Guard();
+        var scope = await GuardScopeAsync();
         if (i.OrganisationId <= 0)
             return ServiceResult.Fail("An organisation is required.");
+        if (!scope.IsPlatformWide && i.OrganisationId != scope.CallerOrganisationId)
+            return ServiceResult.Fail("You can only manage devices belonging to your own organisation.");
         if (i.AttendanceDeviceId <= 0 && string.IsNullOrWhiteSpace(i.IpAddress))
             return ServiceResult.Fail("Enter an IP address / host for the new device.");
         if (i.AdapterType?.Length > 80)
@@ -203,6 +228,8 @@ public sealed class EdgeAgentManagementService(
         {
             device = await db.AttendanceDevices.SingleOrDefaultAsync(x => x.AttendanceDeviceId == i.AttendanceDeviceId, ct);
             if (device == null) return ServiceResult.Fail("Attendance device not found.");
+            if (!scope.IsPlatformWide && device.OrganisationId != scope.CallerOrganisationId)
+                return ServiceResult.Fail("Attendance device does not belong to your organisation.");
 
             if (!string.IsNullOrWhiteSpace(i.IpAddress))
                 device.Ipaddress = i.IpAddress.Trim();
@@ -250,9 +277,11 @@ public sealed class EdgeAgentManagementService(
 
     public async Task<ServiceResult> RegisterAsync(EdgeAgentRegistrationInput i, CancellationToken ct = default)
     {
-        await Guard();
+        var scope = await GuardScopeAsync();
         if (string.IsNullOrWhiteSpace(i.AgentIdentifier) || string.IsNullOrWhiteSpace(i.CertificateThumbprint) || i.OrganisationId <= 0 || i.CertificateNotAfterUtc <= DateTime.UtcNow || i.AttendanceDeviceIds.Count == 0)
             return ServiceResult.Fail("Agent, organisation, certificate and at least one device are required.");
+        if (!scope.IsPlatformWide && i.OrganisationId != scope.CallerOrganisationId)
+            return ServiceResult.Fail("You can only register agents for your own organisation.");
 
         await using var db = await factory.CreateDbContextAsync(ct);
         var ids = i.AttendanceDeviceIds.Distinct().ToArray();

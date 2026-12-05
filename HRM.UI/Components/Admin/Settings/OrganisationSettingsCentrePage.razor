@@ -3,14 +3,13 @@
 @using HRM.Core.DTOs.Settings
 @using HRM.UI.Services
 @attribute [Authorize]
-@rendermode InteractiveServer
 
 @inject EnterpriseSettingsApiClient SettingsApi
 
-<PageTitle>Organisation Settings Centre - PeopleAxis</PageTitle>
+<PageTitle>Organisation Configuration - PeopleAxis</PageTitle>
 
 <section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
-    <PeopleAxisPageHeader Title="Organisation Settings &amp; Personalisation Policies"
+    <PeopleAxisPageHeader Title="Organisation Configuration &amp; Personalisation"
                           Subtitle="Manage organisation defaults, employee personalisation enforcement policies, regional configuration, and settings audit history."
                           Badge="Tenant Scoped" />
 
@@ -31,7 +30,7 @@
                 <button type="button" class="w-full text-left px-2.5 py-2 rounded-lg @(_selectedCategory == cat ? "bg-teal-50 dark:bg-teal-950/40 font-bold text-teal-800 dark:text-teal-200" : "hover:bg-slate-50 dark:hover:bg-slate-800")" @onclick="() => _selectedCategory = cat">@cat</button>
             }
             <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
-                <a href="/admin/settings/theme-studio" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-indigo-600 dark:text-indigo-400">Open Theme Studio →</a>
+                <a href="/admin/settings/theme-studio" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-indigo-600 dark:text-indigo-400">Manage Organisation Theme →</a>
                 <a href="/admin/administration" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">Users, Roles &amp; IAM →</a>
                 <a href="/admin/administration/templates" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">Template Centre →</a>
             </div>
@@ -99,8 +98,15 @@
 
     private async Task LoadAsync()
     {
-        _effectiveSettings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
-        _history = (await SettingsApi.GetChangeHistoryAsync(50)).ToList();
+        try
+        {
+            _effectiveSettings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
+            _history = (await SettingsApi.GetChangeHistoryAsync(50)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Unable to load Organisation Settings (ensure HRM.Api is restarted): {ex.Message}";
+        }
     }
 
     private async Task ApplyPolicyAsync(string key, string value, SettingOverridePolicy policy)

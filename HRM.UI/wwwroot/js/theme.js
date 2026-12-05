@@ -84,15 +84,42 @@
             try { localStorage.setItem(contrastKey, String(highContrast)); } catch { }
         },
         getContrast() { return highContrast; },
+        setDensity(density) {
+            const val = (density || "comfortable").toString().trim().toLowerCase();
+            document.documentElement.dataset.density = val;
+            try { localStorage.setItem("pa.density", val); } catch { }
+        },
+        setDirection(dir) {
+            const val = dir === "rtl" || dir === "dv" ? "rtl" : "ltr";
+            document.documentElement.setAttribute("dir", val);
+            try { localStorage.setItem("pa.dir", val); } catch { }
+        },
+        setReducedMotion(enabled) {
+            if (enabled) document.documentElement.dataset.motion = "reduced";
+            else delete document.documentElement.dataset.motion;
+            try { localStorage.setItem("pa.reduced-motion", String(Boolean(enabled))); } catch { }
+        },
         applyTenantTokens(tokens) {
             if (!tokens || typeof tokens !== "object") return;
+            const allowed = {};
             Object.entries(tokens).forEach(([k, v]) => {
-                if (k.startsWith("--pa-") && typeof v === "string") {
+                if ((k.startsWith("--pa-") || k.startsWith("--app-")) && typeof v === "string" && !v.includes("url(") && !v.includes(";")) {
                     document.documentElement.style.setProperty(k, v);
+                    allowed[k] = v;
                 }
             });
+            try { localStorage.setItem("pa.tenant-tokens", JSON.stringify(allowed)); } catch { }
         }
     };
+    try {
+        const savedTokens = JSON.parse(localStorage.getItem("pa.tenant-tokens") || "null");
+        if (savedTokens) window.hrmTheme.applyTenantTokens(savedTokens);
+        const savedDensity = localStorage.getItem("pa.density");
+        if (savedDensity) document.documentElement.dataset.density = savedDensity;
+        const savedDir = localStorage.getItem("pa.dir");
+        if (savedDir) document.documentElement.setAttribute("dir", savedDir);
+        if (localStorage.getItem("pa.reduced-motion") === "true") document.documentElement.dataset.motion = "reduced";
+    } catch { }
     window.addEventListener("storage", event => {
         if (event.key === (userKey || key)) apply(event.newValue);
         if (event.key === contrastKey) {

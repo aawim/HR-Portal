@@ -61,10 +61,15 @@ public sealed class BackendSession(HttpClient upstream, Uri origin, ILogger<Back
     private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var uri = request.RequestUri?.IsAbsoluteUri == true ? request.RequestUri : new Uri(origin, request.RequestUri!);
-        // BudgetController exposes explicit routes outside the versioned operation API.
+        // A small set of controllers expose explicit routes outside the versioned operation API.
         var permittedPath = uri.AbsolutePath.StartsWith("/api/v1/", StringComparison.Ordinal) ||
             uri.AbsolutePath.StartsWith("/api/budget/", StringComparison.Ordinal) ||
-            uri.AbsolutePath.StartsWith("/api/goods-loans/", StringComparison.Ordinal);
+            uri.AbsolutePath.StartsWith("/api/goods-loans/", StringComparison.Ordinal) ||
+            uri.AbsolutePath.StartsWith("/api/provisioning/", StringComparison.Ordinal) ||
+            uri.AbsolutePath.StartsWith("/api/iam/", StringComparison.Ordinal) ||
+            uri.AbsolutePath.StartsWith("/api/settings/", StringComparison.Ordinal) ||
+            uri.AbsolutePath.StartsWith("/api/multi-industry/", StringComparison.Ordinal) ||
+            uri.AbsolutePath.StartsWith("/api/integrations/", StringComparison.Ordinal);
         if (uri.Scheme != origin.Scheme || uri.Authority != origin.Authority || !permittedPath)
             throw new InvalidOperationException("The backend destination is not permitted.");
         using var outbound = await CloneForBackendAsync(request, uri, ct);

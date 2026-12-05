@@ -1,0 +1,34 @@
+@page "/superadmin/onboarding"
+@using HRM.Components.Shared
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+<PageTitle>Tenant Onboarding - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Tenant Onboarding"
+                          Subtitle="Platform-only tenant creation, subscription setup, industry selection, global solution-pack governance, and organisation permission ceiling."
+                          BadgeText="Super Admin" BadgeTone="blue" />
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold">1. Create and activate the tenant</h2>
+            <p class="text-xs text-slate-500">Create the organisation, configure its SaaS subscription, and select its platform access model.</p>
+            <a class="app-button app-button-primary app-button-sm" href="/superadmin/organisations">Open Organisations</a>
+        </article>
+        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold">2. Govern shared industries and packs</h2>
+            <p class="text-xs text-slate-500">Maintain global industries, operating models, approved solution packs, and versioned global templates.</p>
+            <a class="app-button app-button-secondary app-button-sm" href="/platform/provisioning/dashboard">Open Global Template Library</a>
+        </article>
+        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold">3. Set the organisation permission ceiling</h2>
+            <p class="text-xs text-slate-500">Enable only the modules and feature permissions that the tenant may assign to its own users.</p>
+            <a class="app-button app-button-secondary app-button-sm" href="/superadmin/permissions">Open Organisation Permissions</a>
+        </article>
+        <article class="rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-4 space-y-3">
+            <h2 class="text-sm font-bold">4. Hand over local configuration</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300">Organisation administrators complete staff, departments, work arrangements, and local policies from their Admin portal.</p>
+        </article>
+    </div>
+</section>

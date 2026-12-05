@@ -5,7 +5,7 @@
 @using HRM.OrganisationProvisioning.Contracts
 @using HRM.UI.Services
 @attribute [Authorize]
-@rendermode InteractiveServer
+@implements IDisposable
 
 @inject OrganisationProvisioningApiClient ProvApi
 
@@ -374,6 +374,7 @@
     ];
 
     private string _activeTab = "packs";
+    private readonly CancellationTokenSource _lifetime = new();
     private string? _statusMessage;
     private string _industryFilter = string.Empty;
 
@@ -414,21 +415,25 @@
     protected override async Task OnInitializedAsync()
     {
         ResetDefaultRotation();
-        await LoadAsync();
+        try { await LoadAsync(_lifetime.Token); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { _statusMessage = $"Unable to load Template Centre data (ensure HRM.Api is restarted with the latest build): {ex.Message}"; }
     }
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(CancellationToken ct = default)
     {
-        _dashboard = await ProvApi.GetTemplateCentreDashboardAsync();
-        _industries = (await ProvApi.ListIndustriesAsync()).ToList();
-        _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
-        _orgTemplates = (await ProvApi.ListOrgTemplatesAsync()).ToList();
-        _policies = (await ProvApi.ListAssignmentPoliciesAsync()).ToList();
-        var jobs = await ProvApi.ListOrgJobsAsync();
+        _dashboard = await ProvApi.GetTemplateCentreDashboardAsync(ct);
+        _industries = (await ProvApi.ListIndustriesAsync(ct)).ToList();
+        _packs = (await ProvApi.ListSolutionPacksAsync(ct: ct)).ToList();
+        _orgTemplates = (await ProvApi.ListOrgTemplatesAsync(ct)).ToList();
+        _policies = (await ProvApi.ListAssignmentPoliciesAsync(ct)).ToList();
+        var jobs = await ProvApi.ListOrgJobsAsync(ct);
         _adoptedPackCodes = new HashSet<string>(jobs.SelectMany(j => j.PackCodes), StringComparer.OrdinalIgnoreCase);
-        var rotations = await ProvApi.ListRotationsAsync();
+        var rotations = await ProvApi.ListRotationsAsync(ct);
         if (rotations.Count > 0) _rotation = rotations[0];
     }
+
+    public void Dispose() => _lifetime.Cancel();
 
     private async Task AdoptPackAsync(SolutionPackDto pack)
     {

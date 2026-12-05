@@ -374,3 +374,38 @@
     animation: spin 1s linear infinite !important;
     display: inline-block;
 }
+
+/* PeopleAxis Live Tenant Theme, Density & Accessibility Hooks */
+.app-shell-main {
+    background-color: var(--app-page-bg);
+}
+.portal-admin .app-sidebar,
+.portal-online .app-sidebar {
+    background-color: var(--pa-sidebar-bg);
+}
+.app-button-primary {
+    background-color: var(--pa-primary);
+    border-color: var(--pa-primary);
+}
+.app-button-primary:hover {
+    background-color: var(--pa-primary-hover);
+    border-color: var(--pa-primary-hover);
+}
+:root[data-density="compact"] {
+    --pa-density-pad: 0.45rem;
+    --pa-table-row-height: 2rem;
+    font-size: 14px;
+}
+:root[data-density="spacious"] {
+    --pa-density-pad: 1rem;
+    --pa-table-row-height: 3rem;
+    font-size: 16px;
+}
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+}

@@ -374,6 +374,17 @@ public static class EdgeAgentTests
 
             var edgeMgmtService = new EdgeAgentManagementService(dbFactory, adminAccess, ingestionService);
 
+            // Invalid tenant/device configuration must fail before accessing persistence.
+            var invalidOrganisation = await edgeMgmtService.SaveDeviceConfigurationAsync(new EdgeAttendanceDeviceConfigurationInput { OrganisationId = 0 });
+            if (invalidOrganisation.Success)
+                throw new Exception("Device configuration accepted a missing organisation");
+            var missingHost = await edgeMgmtService.SaveDeviceConfigurationAsync(new EdgeAttendanceDeviceConfigurationInput { OrganisationId = 10 });
+            if (missingHost.Success)
+                throw new Exception("New device configuration accepted a missing host");
+            var invalidAdapter = await edgeMgmtService.SaveDeviceConfigurationAsync(new EdgeAttendanceDeviceConfigurationInput { OrganisationId = 10, IpAddress = "192.0.2.10", AdapterType = new string('x', 81) });
+            if (invalidAdapter.Success)
+                throw new Exception("Device configuration accepted an oversized adapter type");
+
             // Ingest a new pending event for manual resolution
             var manualBatch = new EdgeAttendanceBatchInput(
                 AgentId: "test-agent-01",

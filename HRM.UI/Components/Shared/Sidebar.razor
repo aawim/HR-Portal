@@ -55,7 +55,7 @@
                                 <NavItem Compact="collapsed" Href="/superadmin/tenants" Icon="corporate_fare" Text="Tenants & SaaS" />
                                 <NavItem Compact="collapsed" Href="/superadmin/subscriptions" Icon="CreditCard" Text="Plans & Billing" />
                                 <NavItem Compact="collapsed" Href="/superadmin/organisations" Icon="Network" Text="Organisation Onboarding" />
-                                <NavItem Compact="collapsed" Href="/onboarding" Icon="Sparkles" Text="Tenant Onboarding Wizard" />
+                                <NavItem Compact="collapsed" Href="/superadmin/onboarding" Icon="Sparkles" Text="Tenant Onboarding" />
                                 <NavItem Compact="collapsed" Href="/superadmin/permissions" Icon="bi-key" Text="Organisation Permissions" />
                             </text>, isFirst: true)
 
@@ -301,8 +301,7 @@
 
                 <PortalSwitcher CanAccessAdminPortal="CanAccessAdminPortal"
                                 CanAccessDeveloperPortal="CanAccessDeveloperPortal || isDeveloper"
-                                CanAccessSuperAdminPortal="CanAccessSuperAdminPortal"
-                                @rendermode="RenderMode.InteractiveServer" />
+                                CanAccessSuperAdminPortal="CanAccessSuperAdminPortal" />
             }
             else
             {
@@ -566,6 +565,7 @@
 
     private readonly HashSet<string> collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
     private string? initializedPortal;
+    private bool _disposed;
 
     protected override void OnInitialized()
     {
@@ -576,16 +576,19 @@
 
     private void OnHelpdeskAvailabilityChanged()
     {
+        if (_disposed) return;
         _ = InvokeAsync(async () =>
         {
+            if (_disposed) return;
             try { helpdeskAvailable = (await Helpdesk.GetAvailabilityAsync()).IsAvailable; }
             catch { helpdeskAvailable = false; }
-            StateHasChanged();
+            if (!_disposed) StateHasChanged();
         });
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        if (_disposed) return;
         EnsurePortalGroupsInitialized();
         var active = GetActiveGroupKey();
         if (!string.IsNullOrEmpty(active))
@@ -593,17 +596,18 @@
         if (canViewRecruitment && IsAdminPortal)
             _ = InvokeAsync(RefreshPendingRecruitmentCountAsync);
         else
-            InvokeAsync(StateHasChanged);
+            _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
     }
 
     private async Task RefreshPendingRecruitmentCountAsync()
     {
+        if (_disposed) return;
         try
         {
             pendingRecruitmentCount = await RecruitmentApi.GetPendingScreeningCountAsync();
         }
         catch { }
-        StateHasChanged();
+        if (!_disposed) StateHasChanged();
     }
 
     private void EnsurePortalGroupsInitialized()
@@ -762,6 +766,7 @@
 
     public void Dispose()
     {
+        _disposed = true;
         Navigation.LocationChanged -= OnLocationChanged;
         HelpdeskNotifier.Changed -= OnHelpdeskAvailabilityChanged;
     }

@@ -3,14 +3,14 @@
 @using HRM.Core.DTOs.Settings
 @using HRM.UI.Services
 @attribute [Authorize]
-@rendermode InteractiveServer
 
 @inject EnterpriseSettingsApiClient SettingsApi
+@inject IJSRuntime JS
 
-<PageTitle>Theme Studio - PeopleAxis</PageTitle>
+<PageTitle>Organisation Theme - PeopleAxis</PageTitle>
 
 <section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
-    <PeopleAxisPageHeader Title="PeopleAxis Theme Studio"
+    <PeopleAxisPageHeader Title="Organisation Theme"
                           Subtitle="Configure organisation branding, preview live desktop/tablet/mobile layouts, validate WCAG contrast, and publish versioned themes."
                           Badge="@($"Active v{_activeTheme?.VersionNumber ?? 1}")" />
 
@@ -162,9 +162,17 @@
 
     private async Task LoadAsync()
     {
-        _presets = (await SettingsApi.GetThemePresetsAsync()).ToList();
-        _activeTheme = await SettingsApi.GetActiveThemeAsync();
-        _versions = (await SettingsApi.ListThemeVersionsAsync()).ToList();
+        try
+        {
+            _presets = (await SettingsApi.GetThemePresetsAsync()).ToList();
+            _activeTheme = await SettingsApi.GetActiveThemeAsync();
+            _versions = (await SettingsApi.ListThemeVersionsAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Unable to load Theme Studio (ensure HRM.Api is restarted): {ex.Message}";
+            return;
+        }
         if (_activeTheme is not null)
         {
             _draft = new ThemeVersionDto
@@ -216,7 +224,9 @@
             if (saved is not null)
             {
                 var published = await SettingsApi.PublishThemeDraftAsync(saved.ThemeVersionId);
-                _statusMessage = $"Published Theme v{published?.VersionNumber} ({published?.PresetCode}, WCAG contrast {published?.PrimaryContrastRatio}:1).";
+                if (published is not null)
+                    await ApplyThemeLiveAsync(published);
+                _statusMessage = $"Published Theme v{published?.VersionNumber} ({published?.PresetCode}, WCAG contrast {published?.PrimaryContrastRatio}:1) and applied live.";
                 await LoadAsync();
             }
         }
@@ -228,9 +238,31 @@
         try
         {
             var rolled = await SettingsApi.RollbackThemeAsync(versionNumber);
-            _statusMessage = $"Rolled back to v{versionNumber} (published as new auditable v{rolled?.VersionNumber}).";
+            if (rolled is not null)
+                await ApplyThemeLiveAsync(rolled);
+            _statusMessage = $"Rolled back to v{versionNumber} (published as new auditable v{rolled?.VersionNumber}) and applied live.";
             await LoadAsync();
         }
         catch (Exception ex) { _statusMessage = $"Rollback failed: {ex.Message}"; }
+    }
+
+    private async Task ApplyThemeLiveAsync(ThemeVersionDto t)
+    {
+        var tokens = new Dictionary<string, string>
+        {
+            ["--pa-primary"] = t.PrimaryColor,
+            ["--pa-primary-hover"] = t.PrimaryHoverColor,
+            ["--pa-secondary"] = t.SecondaryColor,
+            ["--pa-accent"] = t.AccentColor,
+            ["--pa-tenant-primary"] = t.PrimaryColor,
+            ["--pa-tenant-secondary"] = t.SecondaryColor,
+            ["--pa-tenant-accent"] = t.AccentColor,
+            ["--pa-sidebar-bg"] = t.SidebarBackground,
+            ["--app-page-bg"] = t.AppBackground,
+            ["--app-focus-ring"] = t.PrimaryColor
+        };
+        await JS.InvokeVoidAsync("hrmTheme.applyTenantTokens", tokens);
+        await JS.InvokeVoidAsync("hrmTheme.setDensity", t.DefaultDensity);
+        await JS.InvokeVoidAsync("hrmTheme.set", t.DefaultAppearanceMode.ToLowerInvariant());
     }
 }

@@ -41,6 +41,7 @@ public sealed class OrganisationPermissionService(
     {
         var (actor, org, super, edit) = await Scope(organisationId);
         await using var db = await factory.CreateDbContextAsync();
+        await PermissionSettingsService.EnsureCanonicalSiteMapCatalogAsync(db);
         var entity = await db.UserOrganisations.AsNoTracking().Where(x => x.BusinessEntityID == org)
             .Select(x => new { x.UserOrganisationID, x.Organisation.OrganisationName }).SingleOrDefaultAsync()
             ?? throw new InvalidOperationException("This organisation has no user organisation configuration.");

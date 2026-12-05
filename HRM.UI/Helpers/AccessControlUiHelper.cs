@@ -41,6 +41,11 @@ public static class AccessControlUiHelper
         new("leadership", "Leadership", "bi-person-workspace", "Leadership appointments, appointing authorities, organisation responsibilities, delegated authority, and attendance policies."),
         new("leave", "Leave", "bi-calendar2-check", "Leave applications, sick/family leave, entitlements, policies, and handovers."),
         new("organisation", "Organisation & Structure", "bi-building", "Departments, teams, operational groups, events, calendars, and leadership."),
+        new("organisation-iam", "Organisation IAM", "bi-shield-lock", "Organisation memberships, roles, invitations, authentication policy, sessions, and access reviews."),
+        new("template-centre", "Template Centre", "bi-layers", "Organisation templates, solution packs, rotations, and assignment policies."),
+        new("onboarding-wizard", "Onboarding Wizard", "bi-magic", "Organisation setup, provisioning previews, execution, and onboarding drafts."),
+        new("enterprise-settings", "Enterprise Settings", "bi-sliders", "Tenant-wide settings, dashboards, command configuration, and audit history."),
+        new("theme-studio", "Theme Studio", "bi-palette", "Organisation branding presets, theme versions, publication, and rollback."),
         new("overtime", "Overtime", "bi-lightning-charge", "Overtime pre-approvals, overtime claims, reviews, approvals, and payments."),
         new("payroll", "Payroll & Finance", "bi-cash-stack", "Pay frameworks, payslips, allowances, deductions, loans, budgets, and currency rates."),
         new("position", "Position", "bi-diagram-2", "Positions, classifications, ranks, position configuration, and basic salary links."),
@@ -85,6 +90,16 @@ public static class AccessControlUiHelper
             return Module("staff-transfer");
         if (StartsWithAny(k, "Talent."))
             return Module("talent");
+        if (StartsWithAny(k, "Organisation.Iam."))
+            return Module("organisation-iam");
+        if (StartsWithAny(k, "Organisation.TemplateCentre."))
+            return Module("template-centre");
+        if (StartsWithAny(k, "Organisation.Onboarding."))
+            return Module("onboarding-wizard");
+        if (StartsWithAny(k, "Organisation.EnterpriseSettings."))
+            return Module("enterprise-settings");
+        if (StartsWithAny(k, "Organisation.ThemeStudio."))
+            return Module("theme-studio");
         if (StartsWithAny(k, "Leadership.") || ContainsAny(text, "Leadership Appointment", "Leadership Authority"))
             return Module("leadership");
         if (StartsWithAny(k, "StaffSeparation.", "TerminateAcrossOrganisation", "Terminate Across Organisation") ||

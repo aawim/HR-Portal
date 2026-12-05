@@ -1,22 +1,20 @@
 @page "/admin/onboarding/wizard"
-@page "/platform/onboarding/wizard"
 @using HRM.Components.Shared
 @using HRM.OrganisationProvisioning.Contracts
 @using HRM.UI.Services
 @attribute [Authorize]
-@rendermode InteractiveServer
 
 @inject OrganisationProvisioningApiClient ProvApi
 
-<PageTitle>Organisation Onboarding Wizard - PeopleAxis</PageTitle>
+<PageTitle>Organisation Setup Checklist - PeopleAxis</PageTitle>
 
 <section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
     <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
         <!-- Header & 10-Step Progress Bar (Matches Mockup 1) -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div>
-                <h1 class="text-base font-bold">Organisation Onboarding</h1>
-                <p class="text-xs text-slate-500">@_draft.OrganisationName • @_draft.PrimaryIndustryCode • Ready to Work from Day One</p>
+                <h1 class="text-base font-bold">Organisation Setup Checklist</h1>
+                <p class="text-xs text-slate-500">@_draft.OrganisationName • Complete settings and work arrangements for this organisation only.</p>
             </div>
             <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                 @(_executedJob is null ? "Draft" : _executedJob.Status.ToString())
@@ -243,11 +241,18 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _draft = await ProvApi.GetOnboardingDraftAsync() ?? new OnboardingDraftDto();
-        _industries = (await ProvApi.ListIndustriesAsync()).ToList();
-        _operatingModels = (await ProvApi.ListOperatingModelsAsync()).ToList();
-        _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
-        _globalTemplates = (await ProvApi.ListGlobalTemplatesAsync()).ToList();
+        try
+        {
+            _draft = await ProvApi.GetOnboardingDraftAsync() ?? new OnboardingDraftDto();
+            _industries = (await ProvApi.ListIndustriesAsync()).ToList();
+            _operatingModels = (await ProvApi.ListOperatingModelsAsync()).ToList();
+            _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
+            _globalTemplates = (await ProvApi.ListGlobalTemplatesAsync()).ToList();
+        }
+        catch
+        {
+            _draft = new OnboardingDraftDto { OrganisationName = "New Organisation" };
+        }
     }
 
     private static void ToggleList(List<string> list, string code)

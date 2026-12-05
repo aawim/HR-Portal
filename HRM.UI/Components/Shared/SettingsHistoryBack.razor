@@ -36,11 +36,18 @@
         Navigation.LocationChanged += LocationChanged;
     }
 
+    private bool _disposed;
+
     private void LocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        if (_disposed) return;
         trail?.Visit(args.Location);
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
     }
 
-    public void Dispose() => Navigation.LocationChanged -= LocationChanged;
+    public void Dispose()
+    {
+        _disposed = true;
+        Navigation.LocationChanged -= LocationChanged;
+    }
 }
