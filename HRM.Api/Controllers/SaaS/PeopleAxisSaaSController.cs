@@ -20,6 +20,7 @@ public sealed class PeopleAxisSaaSController : ControllerBase
     private readonly IFeatureEntitlementService _entitlementService;
     private readonly ITenantOnboardingService _onboardingService;
     private readonly IPlatformAdminService _platformAdminService;
+    private readonly IPaymentGateway _paymentGateway;
     private readonly ICommercialAuthProviderRegistry _authProviderRegistry;
     private readonly IUserAccessService _userAccessService;
 
@@ -29,6 +30,7 @@ public sealed class PeopleAxisSaaSController : ControllerBase
         IFeatureEntitlementService entitlementService,
         ITenantOnboardingService onboardingService,
         IPlatformAdminService platformAdminService,
+        IPaymentGateway paymentGateway,
         ICommercialAuthProviderRegistry authProviderRegistry,
         IUserAccessService userAccessService)
     {
@@ -37,6 +39,7 @@ public sealed class PeopleAxisSaaSController : ControllerBase
         _entitlementService = entitlementService;
         _onboardingService = onboardingService;
         _platformAdminService = platformAdminService;
+        _paymentGateway = paymentGateway;
         _authProviderRegistry = authProviderRegistry;
         _userAccessService = userAccessService;
     }
@@ -189,6 +192,45 @@ public sealed class PeopleAxisSaaSController : ControllerBase
         var actor = await _userAccessService.RequireContextAsync();
         if (!actor.IsSuperAdministrator) return Forbid();
         return Ok(await _platformAdminService.ListInvoicesAsync(tenantId, cancellationToken));
+    }
+
+    [HttpPost("platform/invoices")]
+    [Authorize]
+    public async Task<ActionResult<InvoiceDto>> CreateInvoice(
+        [FromQuery] int tenantId,
+        [FromQuery] decimal amount,
+        [FromQuery] string currencyCode = "USD",
+        [FromQuery] int dueDays = 14,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = await _userAccessService.RequireContextAsync();
+        if (!actor.IsSuperAdministrator) return Forbid();
+        return Ok(await _platformAdminService.CreateManualInvoiceAsync(tenantId, amount, currencyCode, dueDays, actor.UserId, cancellationToken));
+    }
+
+    [HttpPost("platform/invoices/{invoiceId:int}/mark-paid")]
+    [Authorize]
+    public async Task<ActionResult<InvoiceDto>> MarkInvoicePaid(
+        int invoiceId,
+        [FromQuery] string bankTransferReference,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = await _userAccessService.RequireContextAsync();
+        if (!actor.IsSuperAdministrator) return Forbid();
+        return Ok(await _platformAdminService.MarkInvoicePaidAsync(invoiceId, bankTransferReference, actor.UserId, cancellationToken));
+    }
+
+    [HttpPost("billing/checkout")]
+    [Authorize]
+    public async Task<ActionResult<CheckoutSessionResult>> CreateCheckoutSession(
+        [FromBody] CheckoutSessionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var actor = await _userAccessService.RequireContextAsync();
+        var orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
+        if (orgId <= 0 && !actor.IsSuperAdministrator) return Forbid();
+        if (!actor.IsSuperAdministrator) request.TenantId = orgId;
+        return Ok(await _paymentGateway.CreateCheckoutSessionAsync(request, cancellationToken));
     }
 
     [HttpGet("platform/support-grants")]

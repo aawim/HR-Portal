@@ -1,13 +1,28 @@
 @using HRM.Components.Shared
 @using HRM.Core.DTOs.SaaS
 @using HRM.Application.Interfaces.SaaS
+@using HRM.Services.Interfaces
 
 @inject IPlatformAdminService PlatformAdmin
 @inject ISubscriptionService SubscriptionService
 @inject ICommercialAuthProviderRegistry AuthProviders
 @inject IPaymentGateway PaymentGateway
+@inject IUserAccessService UserAccess
 
 <section class="w-full min-w-0 space-y-4">
+    @if (!string.IsNullOrWhiteSpace(_feedback))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+            @_feedback
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 p-3 text-xs text-rose-800 dark:text-rose-200">
+            @_error
+        </div>
+    }
+
     <!-- Verified Platform SaaS Metrics -->
     @if (_metrics is not null)
     {
@@ -15,7 +30,7 @@
             <MetricCard Label="Total Tenants" Value="@_metrics.TotalTenants.ToString()" Hint="@($"+{_metrics.NewTenantsLast30Days} in last 30d")" Icon="corporate_fare" Tone="blue" />
             <MetricCard Label="Active Subscriptions" Value="@_metrics.ActiveSubscriptions.ToString()" Hint="@($"{_metrics.TrialSubscriptions} active trials")" Icon="CreditCard" Tone="emerald" />
             <MetricCard Label="Verified MRR" Value="@($"{_metrics.ReportingCurrency} {_metrics.MonthlyRecurringRevenue:N2}")" Hint="@($"ARR: {_metrics.ReportingCurrency} {_metrics.AnnualRecurringRevenue:N2}")" Icon="Banknote" Tone="teal" />
-            <MetricCard Label="Licensed Employees" Value="@_metrics.ActiveLicensedEmployees.ToString()" Hint="@($"Outstanding invoices: {_metrics.OutstandingInvoicesCount}")" Icon="Users" Tone="amber" />
+            <MetricCard Label="Outstanding Invoices" Value="@($"{_metrics.ReportingCurrency} {_metrics.OutstandingInvoicesAmount:N2}")" Hint="@($"{_metrics.OutstandingInvoicesCount} unpaid invoice(s)")" Icon="Receipt" Tone="amber" />
         </div>
     }
 
@@ -26,10 +41,16 @@
                 <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configurable Subscription Editions</h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">All pricing, seat caps, trial durations, and feature entitlements are platform-configurable.</p>
             </div>
-            <a href="/onboarding" class="app-button app-button-primary app-button-sm">
-                <AppIcon Name="Sparkles" Class="text-xs" />
-                <span>Onboard New Tenant</span>
-            </a>
+            <div class="flex items-center gap-2">
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ReloadAsync">
+                    <AppIcon Name="refresh" Class="text-xs" />
+                    <span>Refresh</span>
+                </button>
+                <a href="/onboarding" class="app-button app-button-primary app-button-sm">
+                    <AppIcon Name="Sparkles" Class="text-xs" />
+                    <span>Onboard New Tenant</span>
+                </a>
+            </div>
         </div>
 
         <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
@@ -61,7 +82,147 @@
         </div>
     </div>
 
-    <!-- Tenants & Support Access Governance -->
+    <!-- Billing, Invoices & Payment Reconciliation -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Issue Invoice & Assign Plan -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Issue Enterprise Invoice</h2>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block font-medium p-1">Tenant ID</label>
+                    <input type="number" min="1" @bind="_invoiceTenantId" class="w-full" />
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Currency</label>
+                    <select @bind="_invoiceCurrency" class="w-full">
+                        <option value="USD">USD</option>
+                        <option value="MVR">MVR</option>
+                        <option value="EUR">EUR</option>
+                        <option value="GBP">GBP</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Amount</label>
+                    <input type="number" min="1" step="0.01" @bind="_invoiceAmount" class="w-full" />
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Due In (Days)</label>
+                    <input type="number" min="1" max="90" @bind="_invoiceDueDays" class="w-full" />
+                </div>
+            </div>
+            <div class="flex justify-end">
+                <button type="button" class="app-button app-button-primary app-button-sm" @onclick="CreateInvoiceAsync">
+                    <AppIcon Name="Receipt" Class="text-xs" />
+                    <span>Issue Invoice</span>
+                </button>
+            </div>
+
+            <div class="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2.5">
+                <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100">Assign / Upgrade Tenant Subscription</h3>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-medium p-1">Tenant ID</label>
+                        <input type="number" min="1" @bind="_subTenantId" class="w-full" />
+                    </div>
+                    <div>
+                        <label class="block font-medium p-1">Edition</label>
+                        <select @bind="_subPlanCode" class="w-full">
+                            @foreach (var p in _plans)
+                            {
+                                <option value="@p.PlanCode">@p.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-medium p-1">Licensed Seats</label>
+                        <input type="number" min="1" @bind="_subSeats" class="w-full" />
+                    </div>
+                    <div>
+                        <label class="block font-medium p-1">Billing Cycle</label>
+                        <select @bind="_subCycle" class="w-full">
+                            <option value="@BillingCycle.Monthly">Monthly</option>
+                            <option value="@BillingCycle.Annual">Annual</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between">
+                    <label class="inline-flex items-center gap-1.5">
+                        <input type="checkbox" @bind="_subAsTrial" />
+                        <span>Start as Trial</span>
+                    </label>
+                    <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="AssignSubscriptionAsync">
+                        <AppIcon Name="CreditCard" Class="text-xs" />
+                        <span>Apply Plan</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Invoices & Payment Verification Table -->
+        <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Invoices &amp; Payments (@_invoices.Count)</h2>
+                <span class="text-[11px] text-slate-500 font-mono">Gateway: @PaymentGateway.DisplayName</span>
+            </div>
+
+            @if (_invoices.Count == 0)
+            {
+                <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500">
+                    No invoices issued yet. Issue an enterprise invoice on the left to test checkout session generation and bank transfer verification.
+                </div>
+            }
+            else
+            {
+                <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <table class="w-full text-left text-xs">
+                        <thead>
+                            <tr>
+                                <th class="p-2">Invoice #</th>
+                                <th class="p-2">Tenant</th>
+                                <th class="p-2">Total</th>
+                                <th class="p-2">Status</th>
+                                <th class="p-2 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var inv in _invoices)
+                            {
+                                <tr>
+                                    <td class="p-2 font-mono font-semibold">@inv.InvoiceNumber</td>
+                                    <td class="p-2">#@inv.TenantId</td>
+                                    <td class="p-2 font-mono">@inv.CurrencyCode @inv.TotalAmount.ToString("N2")</td>
+                                    <td class="p-2">
+                                        <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold @(inv.Status == InvoiceStatus.Paid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")">
+                                            @inv.Status
+                                        </span>
+                                    </td>
+                                    <td class="p-2 text-right">
+                                        @if (inv.Status != InvoiceStatus.Paid)
+                                        {
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => CreateCheckoutAsync(inv)">
+                                                    Checkout Ref
+                                                </button>
+                                                <button type="button" class="app-button app-button-success app-button-sm" @onclick="() => MarkPaidAsync(inv)">
+                                                    Mark Paid
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-[11px] text-emerald-700 dark:text-emerald-300">Paid @(inv.PaidAtUtc?.ToString("dd MMM yyyy"))</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Tenants & Identity Readiness -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
             <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Provisioned Tenants (@_tenants.Count)</h2>
@@ -78,7 +239,7 @@
                     {
                         <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-between gap-2 text-xs">
                             <div class="min-w-0">
-                                <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">@t.Name</p>
+                                <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">@t.Name <span class="font-mono text-[10px] text-slate-500">(#@t.TenantId)</span></p>
                                 <p class="text-[11px] text-slate-500">@t.TenantCode &middot; @t.JurisdictionProfile &middot; @t.CurrentPlanName</p>
                             </div>
                             <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -112,16 +273,109 @@
 </section>
 
 @code {
+    private int _actorUserId;
     private PlatformDashboardMetricsDto? _metrics;
     private IReadOnlyList<SubscriptionPlanDto> _plans = [];
     private IReadOnlyList<TenantDto> _tenants = [];
+    private IReadOnlyList<InvoiceDto> _invoices = [];
     private IReadOnlyList<AuthProviderDescriptor> _providers = [];
 
+    private int _invoiceTenantId = 1;
+    private string _invoiceCurrency = "USD";
+    private decimal _invoiceAmount = 250.00m;
+    private int _invoiceDueDays = 14;
+
+    private int _subTenantId = 1;
+    private string _subPlanCode = "professional";
+    private int _subSeats = 25;
+    private BillingCycle _subCycle = BillingCycle.Monthly;
+    private bool _subAsTrial;
+
+    private string? _feedback;
+    private string? _error;
+
     protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        if (actor is not null) _actorUserId = actor.UserId;
+        _providers = AuthProviders.GetProviders();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
     {
         _metrics = await PlatformAdmin.GetDashboardMetricsAsync();
         _plans = await SubscriptionService.GetPlansAsync(includeInactive: true);
         _tenants = await PlatformAdmin.ListTenantsAsync();
-        _providers = AuthProviders.GetProviders();
+        _invoices = await PlatformAdmin.ListInvoicesAsync();
+    }
+
+    private async Task CreateInvoiceAsync()
+    {
+        _error = null;
+        _feedback = null;
+        try
+        {
+            var inv = await PlatformAdmin.CreateManualInvoiceAsync(_invoiceTenantId, _invoiceAmount, _invoiceCurrency, _invoiceDueDays, _actorUserId);
+            _feedback = $"Issued invoice {inv.InvoiceNumber} for Tenant #{inv.TenantId} ({inv.CurrencyCode} {inv.TotalAmount:N2}).";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task AssignSubscriptionAsync()
+    {
+        _error = null;
+        _feedback = null;
+        try
+        {
+            var sub = await SubscriptionService.AssignOrChangePlanAsync(_subTenantId, _subPlanCode, _subCycle, _subSeats, 0m, null, _subAsTrial, _actorUserId);
+            _feedback = $"Assigned {sub.PlanName} ({sub.Status}, MRR {sub.CurrencyCode} {sub.MonthlyRecurringAmount:N2}) to Tenant #{sub.TenantId}.";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task CreateCheckoutAsync(InvoiceDto inv)
+    {
+        _error = null;
+        _feedback = null;
+        try
+        {
+            var session = await PaymentGateway.CreateCheckoutSessionAsync(new CheckoutSessionRequest
+            {
+                TenantId = inv.TenantId,
+                InvoiceId = inv.InvoiceId,
+                ProviderKey = PaymentGateway.ProviderKey,
+                IdempotencyKey = $"checkout-{inv.InvoiceNumber}"
+            });
+            _feedback = $"{session.Message} Reference: {session.ExternalReference}";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task MarkPaidAsync(InvoiceDto inv)
+    {
+        _error = null;
+        _feedback = null;
+        try
+        {
+            var updated = await PlatformAdmin.MarkInvoicePaidAsync(inv.InvoiceId, $"BANK-{DateTime.UtcNow:yyyyMMddHHmmss}", _actorUserId);
+            _feedback = $"Invoice {updated.InvoiceNumber} marked as Paid ({updated.CurrencyCode} {updated.AmountPaid:N2}).";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
     }
 }
