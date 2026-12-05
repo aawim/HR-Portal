@@ -1,0 +1,532 @@
+@page "/admin/administration/templates"
+@page "/admin/administration/templates/packs"
+@page "/admin/administration/templates/assignment-policies"
+@using HRM.Components.Shared
+@using HRM.OrganisationProvisioning.Contracts
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject OrganisationProvisioningApiClient ProvApi
+
+<PageTitle>Template Centre &amp; Work Arrangements - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Template Centre"
+                          Subtitle="Discover, adopt, and customise PeopleAxis industry solution packs, rotation patterns, and default work arrangement policies."
+                          Badge="Ready to Work from Day One" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-teal-200 bg-teal-50 dark:bg-teal-950/30 dark:border-teal-800 px-3 py-2 text-xs text-teal-900 dark:text-teal-200 flex items-center justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="text-xs font-semibold underline" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    <!-- Top KPI Cards (Matches Mockup 2) -->
+    @if (_dashboard is not null)
+    {
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <MetricCard Label="Adopted packs" Value="@_dashboard.AdoptedPacks.ToString()" Subtitle="Active solution packs" />
+            <MetricCard Label="My templates" Value="@_dashboard.OrganisationTemplates.ToString()" Subtitle="Organisation-owned" />
+            <MetricCard Label="Available" Value="@_dashboard.AvailableGlobalTemplates.ToString()" Subtitle="Global library" />
+            <MetricCard Label="Updates" Value="@_dashboard.AvailableUpdates.ToString()" Subtitle="@($"{_dashboard.PendingConfirmations} pending confirm")" />
+        </div>
+    }
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <div class="flex flex-wrap gap-1.5">
+            @foreach (var tab in _tabs)
+            {
+                <button type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors @(_activeTab == tab.Key ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300")"
+                        @onclick="() => _activeTab = tab.Key">
+                    @tab.Label
+                </button>
+            }
+        </div>
+        <a href="/admin/onboarding/wizard" class="px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-semibold hover:bg-teal-50 dark:hover:bg-teal-950/30">
+            Launch 10-Step Onboarding Wizard
+        </a>
+    </div>
+
+    @if (_activeTab == "packs")
+    {
+        <!-- Solution Pack Discovery (Matches Mockup 2) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="@(_previewPack is null ? "lg:col-span-12" : "lg:col-span-8") space-y-3">
+                <select @bind="_industryFilter" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs">
+                    <option value="">All Industries</option>
+                    @foreach (var ind in _industries.Where(i => !i.ParentIndustryId.HasValue))
+                    {
+                        <option value="@ind.Code">@ind.Name</option>
+                    }
+                </select>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    @foreach (var pack in FilteredPacks)
+                    {
+                        var isAdopted = _adoptedPackCodes.Contains(pack.PackCode);
+                        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">@pack.PrimaryIndustryCode</span>
+                                    @if (isAdopted)
+                                    {
+                                        <span class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">✓ Adopted</span>
+                                    }
+                                </div>
+                                <h3 class="text-sm font-bold mt-2">@pack.PackName</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">@pack.Description</p>
+                            </div>
+                            <button type="button"
+                                    class="w-full rounded-xl border border-slate-300 dark:border-slate-700 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                                    @onclick="() => _previewPack = pack">
+                                View pack (@pack.Items.Count templates)
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (_previewPack is not null)
+            {
+                <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 h-fit">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold">@_previewPack.PackName</h3>
+                        <button type="button" class="text-xs text-slate-400 hover:text-slate-700" @onclick="() => _previewPack = null">✕</button>
+                    </div>
+                    <p class="text-xs text-slate-500">@_previewPack.Description</p>
+                    <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs max-h-[300px] overflow-y-auto">
+                        @foreach (var item in _previewPack.Items)
+                        {
+                            <div class="py-1.5 flex items-center justify-between">
+                                <span class="font-mono text-[11px]">@item.GlobalTemplateCode</span>
+                                <span class="text-[10px] text-slate-500">@item.Category</span>
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="w-full rounded-xl bg-teal-700 hover:bg-teal-800 text-white py-2 text-xs font-bold" @onclick="() => AdoptPackAsync(_previewPack)">
+                        Adopt Pack (Idempotent)
+                    </button>
+                </div>
+            }
+        </div>
+    }
+    else if (_activeTab == "my-templates")
+    {
+        <!-- My Organisation Templates + 3-Way Version Comparison (Matches Mockup 5) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <h2 class="text-sm font-bold mb-2">My Organisation Templates (@_orgTemplates.Count)</h2>
+                @if (_orgTemplates.Count == 0)
+                {
+                    <p class="text-xs text-slate-500 py-4">No organisation templates yet. Adopt an Industry Solution Pack or import a global template to get started.</p>
+                }
+                else
+                {
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                                <tr>
+                                    <th class="py-1.5 pr-2">Name</th>
+                                    <th class="py-1.5 pr-2">Category</th>
+                                    <th class="py-1.5 pr-2">Source</th>
+                                    <th class="py-1.5 pr-2">Status</th>
+                                    <th class="py-1.5">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach (var t in _orgTemplates)
+                                {
+                                    <tr>
+                                        <td class="py-1.5 pr-2 font-semibold">@t.TemplateName</td>
+                                        <td class="py-1.5 pr-2">@t.Category</td>
+                                        <td class="py-1.5 pr-2 text-slate-500">@t.SourceType v@(t.AdoptedVersionNumber ?? 1)</td>
+                                        <td class="py-1.5 pr-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">@t.CustomisationStatus</span></td>
+                                        <td class="py-1.5">
+                                            @if (t.GlobalTemplateId.HasValue)
+                                            {
+                                                <button type="button" class="text-teal-700 dark:text-teal-300 font-semibold underline" @onclick="() => LoadComparisonAsync(t.LocalTemplateId)">Compare</button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <h2 class="text-sm font-bold">Template Version Comparison (3-Way Diff)</h2>
+                @if (_comparison is null)
+                {
+                    <p class="text-xs text-slate-500">Select <strong>Compare</strong> on any adopted template to inspect Original vs My version vs New global version without overwriting local customisations.</p>
+                }
+                else
+                {
+                    <div class="text-xs text-slate-500">@_comparison.TemplateName • Global v@_comparison.AdoptedVersion → v@_comparison.LatestGlobalVersion</div>
+                    <table class="w-full text-xs text-left">
+                        <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                            <tr>
+                                <th class="py-1">Setting</th>
+                                <th class="py-1">Original</th>
+                                <th class="py-1">My version</th>
+                                <th class="py-1">New</th>
+                                <th class="py-1 text-center">Adopt</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach (var f in _comparison.Fields)
+                            {
+                                <tr>
+                                    <td class="py-1.5 font-medium">@f.DisplayLabel</td>
+                                    <td class="py-1.5 text-slate-400">@f.OriginalValue</td>
+                                    <td class="py-1.5 font-semibold">@f.LocalValue</td>
+                                    <td class="py-1.5">@f.NewGlobalValue</td>
+                                    <td class="py-1.5 text-center"><input type="checkbox" @bind="f.AdoptNewGlobal" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <button type="button" class="w-full rounded-xl bg-slate-900 dark:bg-teal-700 text-white py-2 text-xs font-bold" @onclick="ApplyUpgradeAsync">
+                        Apply Selective Upgrade
+                    </button>
+                    <p class="text-[11px] text-slate-400">Local settings remain unchanged unless an authorised administrator approves the update.</p>
+                }
+            </div>
+        </div>
+    }
+    else if (_activeTab == "rotation")
+    {
+        <!-- Rotation Pattern Designer (Matches Mockup 3) -->
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold">Rotation Pattern Designer</h2>
+                    <p class="text-xs text-slate-500">@_rotation.IndustryHint • @_rotation.Name</p>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="font-semibold">Rotation cycle:</span>
+                    <button type="button" class="w-7 h-7 rounded-full border border-slate-300 dark:border-slate-700 font-bold" @onclick="() => ResizeCycle(-1)">−</button>
+                    <span class="font-bold min-w-[52px] text-center">@_rotation.Slots.Count days</span>
+                    <button type="button" class="w-7 h-7 rounded-full border border-slate-300 dark:border-slate-700 font-bold" @onclick="() => ResizeCycle(1)">+</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                @foreach (var slot in _rotation.Slots)
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-2">
+                        <div class="text-[11px] text-slate-500">Day @slot.DayIndex</div>
+                        <div class="rounded-lg py-1.5 text-center text-xs font-bold @GetShiftPillCss(slot.ShiftCode)">@slot.ShiftCode</div>
+                        <select value="@slot.ShiftCode" @onchange='(e) => UpdateSlot(slot, e.Value?.ToString() ?? "O")'
+                                class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs">
+                            <option value="M">Morning (8h)</option>
+                            <option value="E">Evening (8h)</option>
+                            <option value="N">Night (8h)</option>
+                            <option value="D">Long Day (12h)</option>
+                            <option value="A">Office (8h)</option>
+                            <option value="O">Off (0h)</option>
+                        </select>
+                    </div>
+                }
+            </div>
+
+            <!-- 14 / 28 / 56 Day Schedule Preview -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-bold">Schedule preview</h3>
+                    <div class="flex gap-1 text-xs">
+                        @foreach (var d in new[] { 14, 28, 56 })
+                        {
+                            <button type="button" class="px-2.5 py-1 rounded-full @(_previewHorizonDays == d ? "bg-slate-900 text-white dark:bg-teal-700 font-semibold" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800")" @onclick="() => _previewHorizonDays = d">@d days</button>
+                        }
+                    </div>
+                </div>
+                <div class="grid grid-cols-7 gap-1.5">
+                    @for (var day = 0; day < _previewHorizonDays; day++)
+                    {
+                        var s = _rotation.Slots[day % Math.Max(1, _rotation.Slots.Count)];
+                        <div class="rounded-lg border border-slate-200 dark:border-slate-800 p-1.5 text-center">
+                            <div class="text-[10px] text-slate-400">@(day + 1)</div>
+                            <div class="mt-0.5 rounded py-0.5 text-[11px] font-bold @GetShiftPillCss(s.ShiftCode)">@s.ShiftCode</div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div class="flex gap-6 text-xs">
+                    <div><div class="text-slate-500">Scheduled hours (@(_previewHorizonDays)d)</div><div class="text-base font-bold">@PreviewScheduledHours h</div></div>
+                    <div><div class="text-slate-500">Working days</div><div class="text-base font-bold">@PreviewWorkingDays</div></div>
+                    <div><div class="text-slate-500">Off-duty days</div><div class="text-base font-bold">@(_previewHorizonDays - PreviewWorkingDays)</div></div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold" @onclick="ResetDefaultRotation">Reset pattern</button>
+                    <button type="button" class="px-4 py-1.5 rounded-xl bg-slate-900 dark:bg-teal-700 text-white text-xs font-bold" @onclick="SaveRotationAsync">Save rotation</button>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_activeTab == "policies")
+    {
+        <!-- Default Work Arrangement Policy Builder & Simulator (Matches Mockup 4) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-sm font-bold">Work Arrangement Policy Builder</h2>
+                        <p class="text-slate-500">Configure structured employee default assignment rules.</p>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">Draft</span>
+                </div>
+
+                <label class="block font-semibold">Policy Name
+                    <input type="text" @bind="_draftPolicy.PolicyName" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 font-normal" />
+                </label>
+
+                <div class="text-[11px] font-bold uppercase text-slate-500">IF THESE CONDITIONS MATCH</div>
+                @foreach (var cond in _draftPolicy.Conditions)
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 grid grid-cols-12 gap-2 items-center">
+                        <select @bind="cond.Field" class="col-span-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1">
+                            <option value="Department">Department</option>
+                            <option value="JobFamily">Job Family</option>
+                            <option value="Branch">Branch</option>
+                            <option value="Position">Position</option>
+                            <option value="EmployeeCategory">Employee Category</option>
+                        </select>
+                        <span class="col-span-2 text-center text-slate-400">Equals</span>
+                        <input type="text" @bind="cond.Value" class="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1" />
+                    </div>
+                }
+
+                <div class="text-[11px] font-bold uppercase text-slate-500 pt-1">THEN APPLY</div>
+                <label class="block">Work arrangement
+                    <input type="text" @bind="_draftPolicy.ArrangementLabel" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                </label>
+
+                <div class="space-y-1">
+                    <div class="font-semibold">Assignment mode</div>
+                    @foreach (var mode in Enum.GetValues<AssignmentMode>())
+                    {
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="assignMode" checked="@(_draftPolicy.AssignmentMode == mode)" @onchange="() => _draftPolicy.AssignmentMode = mode" />
+                            <span>@mode</span>
+                        </label>
+                    }
+                </div>
+
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-1">
+                    <div class="font-bold">Rule preview</div>
+                    <p class="text-slate-600 dark:text-slate-300">
+                        When an employee matches @string.Join(" AND ", _draftPolicy.Conditions.Select(c => $"{c.Field} = {c.Value}")),
+                        recommend <strong>@_draftPolicy.ArrangementLabel</strong> using <strong>@_draftPolicy.AssignmentMode</strong>.
+                    </p>
+                </div>
+
+                <div class="flex gap-2">
+                    <button type="button" class="px-4 py-2 rounded-xl bg-teal-700 text-white font-bold" @onclick="SavePolicyAsync">Save Policy</button>
+                    <button type="button" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold" @onclick="SimulatePoliciesAsync">Run Policy Simulation</button>
+                </div>
+            </div>
+
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+                <h2 class="text-sm font-bold">Active Policies (@_policies.Count) &amp; Simulation</h2>
+                @foreach (var p in _policies)
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5">
+                        <div class="flex items-center justify-between font-semibold">
+                            <span>@p.PolicyName</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-50 text-teal-800">@p.AssignmentMode</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">→ @p.ArrangementLabel (Priority @p.Priority)</div>
+                    </div>
+                }
+
+                @if (_simulationResults.Count > 0)
+                {
+                    <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                        <div class="font-bold">Simulation Results (Read-Only)</div>
+                        @foreach (var r in _simulationResults)
+                        {
+                            <div class="rounded-lg border border-slate-200 dark:border-slate-800 p-2">
+                                <div class="font-semibold">@r.EmployeeName → @(r.RecommendedArrangement ?? "No Match")</div>
+                                <div class="text-[11px] text-slate-500">@string.Join(" • ", r.Explanation)</div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private readonly (string Key, string Label)[] _tabs =
+    [
+        ("packs", "Solution Packs"),
+        ("my-templates", "My Templates & 3-Way Upgrades"),
+        ("rotation", "Rotation Pattern Designer"),
+        ("policies", "Default Assignment Policies")
+    ];
+
+    private string _activeTab = "packs";
+    private string? _statusMessage;
+    private string _industryFilter = string.Empty;
+
+    private TemplateCentreDashboardDto? _dashboard;
+    private List<IndustryDto> _industries = [];
+    private List<SolutionPackDto> _packs = [];
+    private List<OrganisationTemplateDto> _orgTemplates = [];
+    private HashSet<string> _adoptedPackCodes = new(StringComparer.OrdinalIgnoreCase);
+    private SolutionPackDto? _previewPack;
+    private ThreeWayComparisonDto? _comparison;
+
+    private int _previewHorizonDays = 28;
+    private RotationTemplateDto _rotation = new();
+    private List<DefaultAssignmentPolicyDto> _policies = [];
+    private DefaultAssignmentPolicyDto _draftPolicy = new()
+    {
+        PolicyName = "Emergency Nursing Default",
+        ArrangementLabel = "Emergency Nursing Rotation",
+        RotationTemplateCode = "ROT_NURSING_8DAY",
+        AssignmentMode = AssignmentMode.DraftRoster,
+        Priority = 100,
+        Conditions =
+        [
+            new() { Field = "Department", Operator = "Equals", Value = "Emergency" },
+            new() { Field = "JobFamily", Operator = "Equals", Value = "Nursing" }
+        ]
+    };
+    private List<PolicySimulationResultDto> _simulationResults = [];
+
+    private IEnumerable<SolutionPackDto> FilteredPacks =>
+        string.IsNullOrWhiteSpace(_industryFilter)
+            ? _packs
+            : _packs.Where(p => p.PrimaryIndustryCode.Equals(_industryFilter, StringComparison.OrdinalIgnoreCase) || p.PackType == "OperatingModel");
+
+    private decimal PreviewScheduledHours => Enumerable.Range(0, _previewHorizonDays).Sum(d => _rotation.Slots.Count == 0 ? 0 : _rotation.Slots[d % _rotation.Slots.Count].Hours);
+    private int PreviewWorkingDays => Enumerable.Range(0, _previewHorizonDays).Count(d => _rotation.Slots.Count > 0 && _rotation.Slots[d % _rotation.Slots.Count].ShiftCode != "O");
+
+    protected override async Task OnInitializedAsync()
+    {
+        ResetDefaultRotation();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _dashboard = await ProvApi.GetTemplateCentreDashboardAsync();
+        _industries = (await ProvApi.ListIndustriesAsync()).ToList();
+        _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
+        _orgTemplates = (await ProvApi.ListOrgTemplatesAsync()).ToList();
+        _policies = (await ProvApi.ListAssignmentPoliciesAsync()).ToList();
+        var jobs = await ProvApi.ListOrgJobsAsync();
+        _adoptedPackCodes = new HashSet<string>(jobs.SelectMany(j => j.PackCodes), StringComparer.OrdinalIgnoreCase);
+        var rotations = await ProvApi.ListRotationsAsync();
+        if (rotations.Count > 0) _rotation = rotations[0];
+    }
+
+    private async Task AdoptPackAsync(SolutionPackDto pack)
+    {
+        var job = await ProvApi.ExecuteProvisioningAsync(new ProvisioningContext { PackCodes = [pack.PackCode] });
+        _statusMessage = $"Adopted '{pack.PackName}' (Job #{job?.JobId}: {job?.CompletedItems} created, {job?.SkippedItems} reused/skipped).";
+        _previewPack = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadComparisonAsync(long localTemplateId)
+    {
+        _comparison = await ProvApi.CompareTemplateAsync(localTemplateId);
+    }
+
+    private async Task ApplyUpgradeAsync()
+    {
+        if (_comparison is null) return;
+        var keys = _comparison.Fields.Where(f => f.AdoptNewGlobal).Select(f => f.SettingKey).ToList();
+        await ProvApi.ApplySelectiveUpgradeAsync(_comparison.LocalTemplateId, keys);
+        _statusMessage = $"Selective upgrade applied ({keys.Count} field(s) adopted; local customisations preserved).";
+        _comparison = null;
+        await LoadAsync();
+    }
+
+    private void ResetDefaultRotation()
+    {
+        _rotation = new RotationTemplateDto
+        {
+            Code = "ROT_NURSING_8DAY",
+            Name = "Nursing Rotation",
+            IndustryHint = "Healthcare",
+            Slots =
+            [
+                new() { DayIndex = 1, ShiftCode = "M", ShiftLabel = "Morning", Hours = 8 },
+                new() { DayIndex = 2, ShiftCode = "M", ShiftLabel = "Morning", Hours = 8 },
+                new() { DayIndex = 3, ShiftCode = "E", ShiftLabel = "Evening", Hours = 8 },
+                new() { DayIndex = 4, ShiftCode = "E", ShiftLabel = "Evening", Hours = 8 },
+                new() { DayIndex = 5, ShiftCode = "N", ShiftLabel = "Night", Hours = 8 },
+                new() { DayIndex = 6, ShiftCode = "N", ShiftLabel = "Night", Hours = 8 },
+                new() { DayIndex = 7, ShiftCode = "O", ShiftLabel = "Off", Hours = 0 },
+                new() { DayIndex = 8, ShiftCode = "O", ShiftLabel = "Off", Hours = 0 }
+            ]
+        };
+    }
+
+    private void ResizeCycle(int delta)
+    {
+        if (delta > 0 && _rotation.Slots.Count < 28)
+            _rotation.Slots.Add(new RotationDaySlotDto { DayIndex = _rotation.Slots.Count + 1, ShiftCode = "O", ShiftLabel = "Off", Hours = 0 });
+        else if (delta < 0 && _rotation.Slots.Count > 2)
+            _rotation.Slots.RemoveAt(_rotation.Slots.Count - 1);
+    }
+
+    private static void UpdateSlot(RotationDaySlotDto slot, string code)
+    {
+        slot.ShiftCode = code;
+        (slot.ShiftLabel, slot.Hours) = code switch
+        {
+            "M" => ("Morning", 8m),
+            "E" => ("Evening", 8m),
+            "N" => ("Night", 8m),
+            "D" => ("Long Day", 12m),
+            "A" => ("Office", 8m),
+            _ => ("Off", 0m)
+        };
+    }
+
+    private async Task SaveRotationAsync()
+    {
+        _rotation = await ProvApi.SaveRotationAsync(_rotation) ?? _rotation;
+        _statusMessage = $"Rotation '{_rotation.Name}' ({_rotation.Slots.Count}-day cycle) saved.";
+    }
+
+    private async Task SavePolicyAsync()
+    {
+        await ProvApi.SaveAssignmentPolicyAsync(_draftPolicy);
+        _statusMessage = $"Default work arrangement policy '{_draftPolicy.PolicyName}' saved.";
+        await LoadAsync();
+    }
+
+    private async Task SimulatePoliciesAsync()
+    {
+        var sample = new List<PolicySimulationEmployeeDto>
+        {
+            new() { EmployeeId = 1, EmployeeName = "Aishath Mohamed (RN)", Department = "Emergency", JobFamily = "Nursing" },
+            new() { EmployeeId = 2, EmployeeName = "Hassan Ali (Senior RN - Approved Override)", Department = "Emergency", JobFamily = "Nursing", HasApprovedIndividualArrangement = true, ExistingArrangement = "Fixed Day Medical Accommodation" },
+            new() { EmployeeId = 3, EmployeeName = "Mariyam Nihad (Finance)", Department = "Finance", JobFamily = "Accounting" }
+        };
+        _simulationResults = (await ProvApi.SimulatePoliciesAsync(sample)).ToList();
+    }
+
+    private static string GetShiftPillCss(string code) => code switch
+    {
+        "M" => "bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-200",
+        "E" => "bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200",
+        "N" => "bg-indigo-100 text-indigo-900 dark:bg-indigo-900/50 dark:text-indigo-200",
+        "D" => "bg-teal-100 text-teal-900 dark:bg-teal-900/50 dark:text-teal-200",
+        "A" => "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200",
+        _ => "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+    };
+}

@@ -1,0 +1,209 @@
+@page "/platform/provisioning/dashboard"
+@page "/platform/provisioning/industries"
+@page "/platform/provisioning/packs"
+@page "/platform/provisioning/templates"
+@using HRM.Components.Shared
+@using HRM.OrganisationProvisioning.Contracts
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject OrganisationProvisioningApiClient ProvApi
+
+<PageTitle>Platform Provisioning &amp; Global Template Library - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Platform Provisioning &amp; Global Template Library"
+                          Subtitle="Manage hierarchical industries, operating models, versioned global templates, and commercial Industry Solution Packs."
+                          Badge="Platform Governance" />
+
+    @if (_loading)
+    {
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+            Loading Platform Provisioning Console...
+        </div>
+    }
+    else
+    {
+        @if (_dashboard is not null)
+        {
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                <MetricCard Label="Solution Packs" Value="@_dashboard.PublishedSolutionPacks.ToString()" Subtitle="Published starters" />
+                <MetricCard Label="Global Templates" Value="@_dashboard.GlobalTemplates.ToString()" Subtitle="Versioned catalogue" />
+                <MetricCard Label="Active Industries" Value="@_dashboard.ActiveIndustries.ToString()" Subtitle="Hierarchical tree" />
+                <MetricCard Label="Orgs Using Packs" Value="@_dashboard.OrganisationsUsingPacks.ToString()" Subtitle="Active adoptions" />
+                <MetricCard Label="Provisioning Jobs" Value="@_dashboard.TotalProvisioningJobs.ToString()" Subtitle="Durable executions" />
+                <MetricCard Label="Failed Jobs" Value="@_dashboard.FailedProvisioningJobs.ToString()" Subtitle="Needs attention" />
+            </div>
+        }
+
+        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+            @foreach (var tab in _tabs)
+            {
+                <button type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors @(_activeTab == tab.Key ? "bg-slate-900 text-white dark:bg-sky-600" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300")"
+                        @onclick="() => _activeTab = tab.Key">
+                    @tab.Label
+                </button>
+            }
+        </div>
+
+        @if (_activeTab == "packs")
+        {
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                @foreach (var pack in _packs)
+                {
+                    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-2">
+                        <div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200">Priority #@pack.CommercialPriority</span>
+                                <span class="text-[10px] text-slate-400">v@pack.CurrentVersion • @pack.Status</span>
+                            </div>
+                            <h3 class="text-sm font-bold mt-2">@pack.PackName</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">@pack.Description</p>
+                        </div>
+                        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>@pack.Items.Count templates included</span>
+                            <span class="font-mono text-[10px]">@pack.PrimaryIndustryCode</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else if (_activeTab == "templates")
+        {
+            <!-- 3-Panel Global Template Library (20% / 45% / 35%) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div class="lg:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1">
+                    <div class="text-xs font-bold uppercase text-slate-500 mb-2">Categories</div>
+                    <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs @(_selectedCategory is null ? "bg-sky-50 dark:bg-sky-950/40 font-semibold" : "hover:bg-slate-50 dark:hover:bg-slate-800")" @onclick="() => _selectedCategory = null">All Templates (@_templates.Count)</button>
+                    @foreach (var cat in Enum.GetValues<TemplateCategory>())
+                    {
+                        var count = _templates.Count(t => t.Category == cat);
+                        if (count == 0) continue;
+                        <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs @(_selectedCategory == cat ? "bg-sky-50 dark:bg-sky-950/40 font-semibold" : "hover:bg-slate-50 dark:hover:bg-slate-800")" @onclick="() => _selectedCategory = cat">@cat (@count)</button>
+                    }
+                </div>
+
+                <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1 max-h-[520px] overflow-y-auto">
+                    <div class="text-xs font-bold uppercase text-slate-500 mb-2">Global Template Directory</div>
+                    @foreach (var tpl in FilteredTemplates)
+                    {
+                        <button type="button"
+                                class="w-full text-left p-2.5 rounded-xl border transition-colors @(_selectedTemplate?.GlobalTemplateId == tpl.GlobalTemplateId ? "border-sky-500 bg-sky-50/60 dark:bg-sky-950/30" : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40")"
+                                @onclick="() => _selectedTemplate = tpl">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold">@tpl.TemplateName</span>
+                                <span class="text-[10px] font-mono text-slate-400">v@tpl.CurrentPublishedVersion</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">@tpl.Description</div>
+                        </button>
+                    }
+                </div>
+
+                <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+                    @if (_selectedTemplate is null)
+                    {
+                        <p class="text-xs text-slate-500">Select a global template to inspect immutable published versions and configuration settings.</p>
+                    }
+                    else
+                    {
+                        <div>
+                            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">@_selectedTemplate.TemplateCode</span>
+                            <h3 class="text-sm font-bold mt-1">@_selectedTemplate.TemplateName</h3>
+                            <p class="text-xs text-slate-500">@_selectedTemplate.Description</p>
+                        </div>
+                        <div class="text-xs space-y-1">
+                            <div class="font-semibold">Industries: <span class="font-normal text-slate-500">@string.Join(", ", _selectedTemplate.ApplicableIndustryCodes)</span></div>
+                            <div class="font-semibold">Entitlement: <span class="font-normal text-slate-500">@(_selectedTemplate.RequiredFeatureKey ?? "Core Platform")</span></div>
+                        </div>
+                        var latest = _selectedTemplate.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                        @if (latest is not null)
+                        {
+                            <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+                                <div class="text-xs font-bold">Published Settings (v@latest.VersionNumber)</div>
+                                @foreach (var kv in latest.Settings)
+                                {
+                                    <div class="flex items-center justify-between text-xs border-b border-slate-100 dark:border-slate-800 pb-1 last:border-0">
+                                        <span class="text-slate-500">@kv.Key</span>
+                                        <span class="font-mono font-semibold">@kv.Value</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+        else if (_activeTab == "industries")
+        {
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <h2 class="text-sm font-bold mb-2">Hierarchical Industry Catalogue (@_industries.Count)</h2>
+                    <div class="space-y-1.5 max-h-[480px] overflow-y-auto text-xs">
+                        @foreach (var ind in _industries)
+                        {
+                            <div class="p-2 rounded-lg border border-slate-100 dark:border-slate-800 @(ind.ParentIndustryId.HasValue ? "ml-6 bg-slate-50/60 dark:bg-slate-800/30" : "font-semibold")">
+                                <div class="flex items-center justify-between">
+                                    <span>@ind.Name <span class="text-[10px] font-mono text-slate-400">(@ind.Code)</span></span>
+                                    <span class="text-[10px] text-sky-700 dark:text-sky-300">@string.Join(", ", ind.RecommendedPackCodes)</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <h2 class="text-sm font-bold mb-2">Operating Models (@_operatingModels.Count)</h2>
+                    <div class="space-y-1.5 max-h-[480px] overflow-y-auto text-xs">
+                        @foreach (var om in _operatingModels)
+                        {
+                            <div class="p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                                <div class="font-semibold">@om.Name <span class="text-[10px] font-mono text-slate-400">@om.Code</span></div>
+                                <div class="text-[11px] text-slate-500">@om.Description</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private readonly (string Key, string Label)[] _tabs =
+    [
+        ("packs", "Industry Solution Packs"),
+        ("templates", "Global Template Library"),
+        ("industries", "Industries & Operating Models")
+    ];
+
+    private string _activeTab = "packs";
+    private bool _loading = true;
+    private PlatformProvisioningDashboardDto? _dashboard;
+    private List<SolutionPackDto> _packs = [];
+    private List<GlobalTemplateDto> _templates = [];
+    private List<IndustryDto> _industries = [];
+    private List<OperatingModelDto> _operatingModels = [];
+    private TemplateCategory? _selectedCategory;
+    private GlobalTemplateDto? _selectedTemplate;
+
+    private IEnumerable<GlobalTemplateDto> FilteredTemplates =>
+        _selectedCategory is null ? _templates : _templates.Where(t => t.Category == _selectedCategory.Value);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
+            _templates = (await ProvApi.ListGlobalTemplatesAsync()).ToList();
+            _industries = (await ProvApi.ListIndustriesAsync()).ToList();
+            _operatingModels = (await ProvApi.ListOperatingModelsAsync()).ToList();
+            _selectedTemplate = _templates.FirstOrDefault();
+            try { _dashboard = await ProvApi.GetPlatformDashboardAsync(); } catch { }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

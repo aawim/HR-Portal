@@ -20,7 +20,8 @@ public static class EnterprisePlatformSchemaBootstrapper
         "HRM.Database.Scripts.20261205_EnterpriseIntegrationHub.sql",
         "HRM.Database.Scripts.20261205_SoeCommercialEmploymentFramework.sql",
         "HRM.Database.Scripts.20261205_UniversalMultiIndustryHCM.sql",
-        "HRM.Database.Scripts.20261205_EnterpriseMultiTenantIAM.sql"
+        "HRM.Database.Scripts.20261205_EnterpriseMultiTenantIAM.sql",
+        "HRM.Database.Scripts.20261205_OrganisationProvisioningAndTemplates.sql"
     ];
 
     public static async Task EnsureSchemaAsync(IServiceProvider services)

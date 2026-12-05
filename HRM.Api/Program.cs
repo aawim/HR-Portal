@@ -134,6 +134,7 @@ builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IAcademic
 builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.INgoAndRetailWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
 builder.Services.AddSingleton<HRM.Api.Services.Persistence.EnterprisePlatformSqlStore>();
 HRM.IdentityAccess.DependencyInjection.IdentityAccessServiceCollectionExtensions.AddPeopleAxisIdentityAccess(builder.Services);
+HRM.OrganisationProvisioning.DependencyInjection.ProvisioningServiceCollectionExtensions.AddPeopleAxisOrganisationProvisioning(builder.Services);
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {

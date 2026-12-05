@@ -1,0 +1,309 @@
+@page "/admin/onboarding/wizard"
+@page "/platform/onboarding/wizard"
+@using HRM.Components.Shared
+@using HRM.OrganisationProvisioning.Contracts
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject OrganisationProvisioningApiClient ProvApi
+
+<PageTitle>Organisation Onboarding Wizard - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
+        <!-- Header & 10-Step Progress Bar (Matches Mockup 1) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+                <h1 class="text-base font-bold">Organisation Onboarding</h1>
+                <p class="text-xs text-slate-500">@_draft.OrganisationName • @_draft.PrimaryIndustryCode • Ready to Work from Day One</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                @(_executedJob is null ? "Draft" : _executedJob.Status.ToString())
+            </span>
+        </div>
+
+        <div class="grid grid-cols-10 gap-1.5 my-3">
+            @for (var i = 1; i <= 10; i++)
+            {
+                <div class="h-1.5 rounded-full @(i <= _step ? "bg-teal-600" : "bg-slate-200 dark:bg-slate-700")"></div>
+            }
+        </div>
+        <div class="text-xs font-semibold text-slate-500 mb-3">Step @_step of 10 — @_stepNames[_step - 1]</div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Left Step Rail -->
+            <div class="lg:col-span-3 space-y-1 text-xs">
+                @for (var i = 1; i <= 10; i++)
+                {
+                    var stepNum = i;
+                    var isDone = stepNum < _step;
+                    var isCurrent = stepNum == _step;
+                    <button type="button"
+                            class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-colors @(isCurrent ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40")"
+                            @onclick="() => GoToStepAsync(stepNum)">
+                        <span class="w-4 h-4 rounded-full flex items-center justify-center text-[10px] @(isDone ? "bg-emerald-100 text-emerald-700" : isCurrent ? "bg-teal-600 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-600")">
+                            @(isDone ? "✓" : stepNum.ToString())
+                        </span>
+                        <span>@_stepNames[stepNum - 1]</span>
+                    </button>
+                }
+            </div>
+
+            <!-- Main Wizard Content -->
+            <div class="lg:col-span-9 space-y-3">
+                @if (_step == 1)
+                {
+                    <h2 class="text-sm font-bold">Organisation Information &amp; Industry Classification</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <label>Organisation Name<input type="text" @bind="_draft.OrganisationName" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2" /></label>
+                        <label>Primary Industry
+                            <select @bind="_draft.PrimaryIndustryCode" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2">
+                                @foreach (var ind in _industries.Where(x => !x.ParentIndustryId.HasValue))
+                                {
+                                    <option value="@ind.Code">@ind.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                }
+                else if (_step == 2)
+                {
+                    <h2 class="text-sm font-bold">Subscription &amp; Licensed Modules</h2>
+                    <p class="text-xs text-slate-500">Templates requiring unlicensed modules are automatically detected and skipped during provisioning without triggering unexpected charges.</p>
+                    <div class="rounded-xl border border-teal-200 bg-teal-50/50 dark:bg-teal-950/20 p-3 text-xs">
+                        Active subscription entitlements will be verified server-side against every selected pack item.
+                    </div>
+                }
+                else if (_step == 3)
+                {
+                    <h2 class="text-sm font-bold">Select Operating Models</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        @foreach (var om in _operatingModels.Take(8))
+                        {
+                            var selected = _draft.SelectedOperatingModels.Contains(om.Code);
+                            <button type="button"
+                                    class="text-left p-3 rounded-xl border transition-colors @(selected ? "border-teal-600 bg-teal-50/60 dark:bg-teal-950/30" : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40")"
+                                    @onclick="() => ToggleList(_draft.SelectedOperatingModels, om.Code)">
+                                <div class="text-xs font-bold">@om.Name</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">@om.Description</div>
+                            </button>
+                        }
+                    </div>
+                }
+                else if (_step == 4)
+                {
+                    <h2 class="text-sm font-bold">Select Industry Solution Packs</h2>
+                    <p class="text-xs text-slate-500">Adopt a primary pack and optional compatible add-on packs. Overlapping templates are automatically deduplicated.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        @foreach (var pack in _packs)
+                        {
+                            var selected = _draft.SelectedPackCodes.Contains(pack.PackCode);
+                            <button type="button"
+                                    class="text-left p-3 rounded-xl border transition-colors @(selected ? "border-teal-600 bg-teal-50/60 dark:bg-teal-950/30" : "border-slate-200 dark:border-slate-800")"
+                                    @onclick="() => TogglePack(pack)">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold">@pack.PackName</span>
+                                    <span class="text-[10px] font-semibold text-teal-700">@pack.Items.Count items</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">@pack.Description</div>
+                            </button>
+                        }
+                    </div>
+                }
+                else if (_step == 5)
+                {
+                    <h2 class="text-sm font-bold">Workforce Categories &amp; Department Mapping</h2>
+                    <p class="text-xs text-slate-500">Default work arrangements can be bound to departments, job families, and employee categories after provisioning via the Default Assignment Policy Builder.</p>
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+                        <div>• Operational / Frontline Staff → Shift &amp; Rotation Templates (Draft Roster default)</div>
+                        <div>• Administrative Staff → Fixed Official Hours</div>
+                        <div>• Supervisors &amp; Leads → Shift &amp; Duty Supervisor Role Template</div>
+                    </div>
+                }
+                else if (_step == 6)
+                {
+                    <!-- Step 6: Work Planning (Matches Mockup 1) -->
+                    <h2 class="text-sm font-bold">Configure your work arrangements</h2>
+                    <p class="text-xs text-slate-500">Suggested by @string.Join(" + ", _draft.SelectedPackCodes)</p>
+                    <div class="space-y-2">
+                        @foreach (var tpl in _globalTemplates.Where(t => t.Category is TemplateCategory.WorkTemplate or TemplateCategory.DutyTemplate).Take(10))
+                        {
+                            var isSelected = _draft.SelectedTemplateCodes.Contains(tpl.TemplateCode);
+                            var latest = tpl.Versions.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
+                            var start = latest?.Settings.GetValueOrDefault("StartTime", "Configurable") ?? "Configurable";
+                            var end = latest?.Settings.GetValueOrDefault("EndTime", "") ?? "";
+                            var crosses = latest?.Settings.GetValueOrDefault("CrossesMidnight", "false") == "true";
+                            var subtitle = string.IsNullOrWhiteSpace(end) || start == "Configurable" ? "Configurable" : $"{start}–{end}{(crosses ? " +1" : "")}";
+
+                            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors cursor-pointer @(isSelected ? "border-slate-900 dark:border-teal-500 bg-slate-50/70 dark:bg-teal-950/20" : "border-slate-200 dark:border-slate-800")"
+                                 @onclick="() => ToggleList(_draft.SelectedTemplateCodes, tpl.TemplateCode)">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold @(isSelected ? "bg-slate-900 dark:bg-teal-600 text-white" : "border border-slate-300 dark:border-slate-600")">
+                                        @(isSelected ? "✓" : "")
+                                    </span>
+                                    <div>
+                                        <div class="text-xs font-bold">@tpl.TemplateName</div>
+                                        <div class="text-[11px] text-slate-500">@subtitle</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">@tpl.TemplateCode</span>
+                            </div>
+                        }
+                    </div>
+                    <div class="text-xs text-slate-500 font-medium">@_draft.SelectedTemplateCodes.Count templates selected for provisioning</div>
+                }
+                else if (_step == 7)
+                {
+                    <h2 class="text-sm font-bold">Attendance &amp; Policy Confirmation</h2>
+                    <p class="text-xs text-slate-500">Industry defaults for overtime, breaks, and allowances remain pending confirmation until explicitly approved by an authorised organisation administrator.</p>
+                    <label class="flex items-center gap-2 text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <input type="checkbox" @bind="_confirmPoliciesNow" />
+                        Confirm cross-midnight attendance and shift allowance starter policies for immediate activation
+                    </label>
+                }
+                else if (_step == 8)
+                {
+                    <h2 class="text-sm font-bold">Organisation Administration &amp; IAM</h2>
+                    <p class="text-xs text-slate-500">Delegated Organisation Administration is enabled by default. Manage Organisation Owners, custom roles, and invitations in <a href="/admin/administration" class="text-teal-700 underline font-semibold">Organisation IAM</a>.</p>
+                }
+                else if (_step == 9)
+                {
+                    <h2 class="text-sm font-bold">Review &amp; Provision</h2>
+                    @if (_preview is not null)
+                    {
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><div class="text-slate-500">New Items</div><div class="text-lg font-bold">@_preview.NewTemplateCodes.Count</div></div>
+                            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><div class="text-slate-500">Reused Existing</div><div class="text-lg font-bold">@_preview.ReusedTemplateCodes.Count</div></div>
+                            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><div class="text-slate-500">Pending Confirm</div><div class="text-lg font-bold">@_preview.ConfirmationRequiredCodes.Count</div></div>
+                            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><div class="text-slate-500">Skipped Unlicensed</div><div class="text-lg font-bold">@_preview.SkippedUnlicensedCodes.Count</div></div>
+                        </div>
+                    }
+                    <button type="button" class="rounded-xl bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 text-xs font-bold" @onclick="ExecuteProvisioningAsync">
+                        Confirm &amp; Execute Idempotent Provisioning
+                    </button>
+                }
+                else if (_step == 10)
+                {
+                    <h2 class="text-sm font-bold">Your organisation is ready.</h2>
+                    @if (_executedJob is not null)
+                    {
+                        <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 text-xs space-y-1">
+                            <div class="font-bold">Job #@_executedJob.JobId • Status: @_executedJob.Status (@_executedJob.ProgressPercentage%)</div>
+                            <div>Completed: @_executedJob.CompletedItems | Reused/Skipped: @_executedJob.SkippedItems | Pending Confirmation: @_executedJob.PendingConfirmationItems | Failed: @_executedJob.FailedItems</div>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs max-h-[300px] overflow-y-auto">
+                            @foreach (var item in _executedJob.Items)
+                            {
+                                <div class="py-1.5 flex items-center justify-between">
+                                    <span><strong>@item.TemplateName</strong> <span class="text-slate-400">(@item.Category)</span></span>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800">@item.Status</span>
+                                </div>
+                            }
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-2">
+                            <a href="/admin/administration/templates" class="rounded-lg bg-teal-700 text-white px-3 py-1.5 text-xs font-semibold">Open Template Centre</a>
+                            <a href="/admin/administration" class="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold">Manage Users &amp; Roles</a>
+                        </div>
+                    }
+                }
+
+                <!-- Footer Actions -->
+                <div class="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <button type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold" disabled="@(_step <= 1)" @onclick="() => GoToStepAsync(_step - 1)">Back</button>
+                    <div class="flex gap-2">
+                        <button type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold" @onclick="SaveDraftAsync">Save Draft</button>
+                        @if (_step < 9)
+                        {
+                            <button type="button" class="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-teal-700 text-white text-xs font-semibold" @onclick="() => GoToStepAsync(_step + 1)">Next</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private readonly string[] _stepNames =
+    [
+        "Organisation", "Subscription", "Operating Model", "Solution Packs", "Workforce",
+        "Work Planning", "Attendance", "Administration", "Review", "Completion"
+    ];
+
+    private int _step = 6;
+    private bool _confirmPoliciesNow;
+    private OnboardingDraftDto _draft = new();
+    private List<IndustryDto> _industries = [];
+    private List<OperatingModelDto> _operatingModels = [];
+    private List<SolutionPackDto> _packs = [];
+    private List<GlobalTemplateDto> _globalTemplates = [];
+    private ProvisioningPreviewResult? _preview;
+    private ProvisioningJobDto? _executedJob;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _draft = await ProvApi.GetOnboardingDraftAsync() ?? new OnboardingDraftDto();
+        _industries = (await ProvApi.ListIndustriesAsync()).ToList();
+        _operatingModels = (await ProvApi.ListOperatingModelsAsync()).ToList();
+        _packs = (await ProvApi.ListSolutionPacksAsync()).ToList();
+        _globalTemplates = (await ProvApi.ListGlobalTemplatesAsync()).ToList();
+    }
+
+    private static void ToggleList(List<string> list, string code)
+    {
+        if (list.Contains(code, StringComparer.OrdinalIgnoreCase)) list.RemoveAll(x => x.Equals(code, StringComparison.OrdinalIgnoreCase));
+        else list.Add(code);
+    }
+
+    private void TogglePack(SolutionPackDto pack)
+    {
+        ToggleList(_draft.SelectedPackCodes, pack.PackCode);
+        if (_draft.SelectedPackCodes.Contains(pack.PackCode, StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var item in pack.Items)
+            {
+                if (!_draft.SelectedTemplateCodes.Contains(item.GlobalTemplateCode, StringComparer.OrdinalIgnoreCase))
+                    _draft.SelectedTemplateCodes.Add(item.GlobalTemplateCode);
+            }
+        }
+    }
+
+    private async Task GoToStepAsync(int target)
+    {
+        _step = Math.Clamp(target, 1, 10);
+        if (_step == 9)
+        {
+            _preview = await ProvApi.PreviewProvisioningAsync(BuildContext());
+        }
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        _draft.CurrentStep = _step;
+        _draft = await ProvApi.SaveOnboardingDraftAsync(_draft) ?? _draft;
+    }
+
+    private async Task ExecuteProvisioningAsync()
+    {
+        _executedJob = await ProvApi.ExecuteProvisioningAsync(BuildContext());
+        _step = 10;
+    }
+
+    private ProvisioningContext BuildContext()
+    {
+        var ctx = new ProvisioningContext
+        {
+            PackCodes = _draft.SelectedPackCodes,
+            SelectedTemplateCodes = _draft.SelectedTemplateCodes,
+            LocalSettingOverrides = _draft.CustomisedSettings
+        };
+        if (_confirmPoliciesNow)
+        {
+            ctx.ConfirmedTemplateCodes.Add("ATT_CROSS_MIDNIGHT");
+            ctx.ConfirmedTemplateCodes.Add("PAY_SHIFT_ALLOWANCE");
+            ctx.ConfirmedTemplateCodes.Add("LV_STANDARD_ANNUAL");
+        }
+        return ctx;
+    }
+}
