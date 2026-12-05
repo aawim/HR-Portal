@@ -33,6 +33,7 @@ public sealed class OrganisationProvisioningController : ControllerBase, IAsyncA
         _packStore = packStore;
     }
 
+    [NonAction]
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var result = await next();

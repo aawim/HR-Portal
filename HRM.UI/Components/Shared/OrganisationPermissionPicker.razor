@@ -1,0 +1,82 @@
+@using HRM.DTOs.Roles
+@using HRM.Helpers
+
+<section class="space-y-3" aria-label="Organisation permissions">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100">Organisation Permissions</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Enable modules, then inspect and adjust their individual permissions.</p>
+        </div>
+        <span class="text-xs text-slate-500">@SelectedIds.Count selected</span>
+    </div>
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        @foreach (var module in AccessControlUiHelper.Modules)
+        {
+            var permissions = ForModule(module.Key);
+            if (permissions.Count == 0) continue;
+            var enabled = permissions.Count(x => SelectedIds.Contains(x.Id));
+            var all = enabled == permissions.Count;
+            <div @key="module.Key" class="rounded-xl border p-2.5 space-y-2 @(_expanded == module.Key ? "border-blue-500 ring-1 ring-blue-500" : "border-slate-200 dark:border-slate-700")">
+                <button type="button" class="w-full flex items-start gap-2 text-left" aria-expanded="@(_expanded == module.Key)" @onclick="() => Inspect(module.Key)">
+                    <AppIcon Name="@module.Icon" Class="text-slate-500" />
+                    <span><span class="block text-xs font-bold text-slate-900 dark:text-slate-100">@module.Label</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">@module.Description</span></span>
+                </button>
+                <div class="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-700 pt-2">
+                    <span class="text-[11px] text-slate-500">@(all ? "Enabled" : enabled > 0 ? "Partial" : "Disabled") (@enabled/@permissions.Count)</span>
+                    <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => SelectAsync(permissions, !all)">@(all ? "Disable" : "Enable all")</button>
+                </div>
+            </div>
+        }
+    </div>
+    @if (AccessControlUiHelper.Modules.FirstOrDefault(x => x.Key == _expanded) is { } active)
+    {
+        var shown = Filtered(active.Key);
+        <div class="rounded-xl border border-blue-200 dark:border-blue-800 bg-slate-50 dark:bg-slate-800 p-3 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-xs font-bold">@active.Label Permissions</h4>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => SelectAsync(shown, true)">Select shown</button>
+                    <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => SelectAsync(shown, false)">Deselect shown</button>
+                    <button type="button" class="app-button app-button-ghost app-button-sm" @onclick="() => _expanded = null">Close</button>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="search" aria-label="Search module permissions" placeholder="Search permission name or key…" @bind="_search" @bind:event="oninput" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-xs" />
+                <select aria-label="Filter permissions by action" @bind="_action" class="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-xs">
+                    <option value="">All actions</option>
+                    @foreach (var action in Enum.GetValues<AccessActionBucket>()) { <option value="@action">@ActionLabel(action)</option> }
+                </select>
+            </div>
+            <p class="text-[11px] text-slate-500">@shown.Count matching permissions</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-80 overflow-y-auto">
+                @foreach (var permission in shown.OrderByDescending(x => SelectedIds.Contains(x.Id)).ThenBy(x => x.Name))
+                {
+                    <label @key="permission.Id" class="flex items-start gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs">
+                        <input type="checkbox" checked="@SelectedIds.Contains(permission.Id)" @onchange="() => SelectAsync([permission], !SelectedIds.Contains(permission.Id))" />
+                        <span><span class="block font-semibold">@permission.Name</span><span class="block text-[10px] text-slate-500">@permission.Key</span></span>
+                    </label>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public IReadOnlyList<PermissionDefinitionDto> Permissions { get; set; } = [];
+    [Parameter] public List<int> SelectedIds { get; set; } = [];
+    [Parameter] public EventCallback<List<int>> SelectedIdsChanged { get; set; }
+    private string? _expanded;
+    private string _search = "", _action = "";
+    private List<PermissionDefinitionDto> ForModule(string key) => Permissions.Where(x => AccessControlUiHelper.ResolveModule(x).Key == key).ToList();
+    private List<PermissionDefinitionDto> Filtered(string key) => ForModule(key).Where(x =>
+        (string.IsNullOrWhiteSpace(_search) || x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.Key.Contains(_search, StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrEmpty(_action) || AccessControlUiHelper.ResolveAction(x).ToString() == _action)).ToList();
+    private void Inspect(string key) { _expanded = _expanded == key ? null : key; _search = ""; _action = ""; }
+    private async Task SelectAsync(IEnumerable<PermissionDefinitionDto> permissions, bool enabled)
+    {
+        var selected = SelectedIds.ToHashSet();
+        foreach (var permission in permissions) { if (enabled) selected.Add(permission.Id); else selected.Remove(permission.Id); }
+        await SelectedIdsChanged.InvokeAsync(selected.Order().ToList());
+    }
+    private static string ActionLabel(AccessActionBucket action) => action == AccessActionBucket.CreateEdit ? "Create / Edit" : action.ToString();
+}
