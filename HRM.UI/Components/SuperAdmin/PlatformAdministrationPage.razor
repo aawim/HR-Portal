@@ -1,0 +1,311 @@
+@page "/platform/administration"
+@page "/superadmin/iam"
+@using HRM.Components.Shared
+@using HRM.IdentityAccess.Contracts
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject IdentityAccessApiClient IamApi
+
+<PageTitle>Platform Administration &amp; IAM - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Platform Administration &amp; Multi-Tenant IAM"
+                          Subtitle="Platform governance, organisation administration modes, global permission catalogue, demo environments, and audited support access."
+                          Badge="Platform Governance" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/30 dark:border-sky-800 px-3 py-2 text-xs text-sky-900 dark:text-sky-200 flex items-center justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="text-xs font-semibold underline" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+            Loading Platform IAM Governance workspace...
+        </div>
+    }
+    else if (_accessDenied)
+    {
+        <div class="rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-5 text-sm text-amber-900 dark:text-amber-200">
+            <h2 class="font-bold">Platform Super Administrator Authority Required</h2>
+            <p class="text-xs mt-1">Organisation administrators should use <a href="/admin/administration" class="underline font-semibold">Organisation Administration</a>.</p>
+        </div>
+    }
+    else
+    {
+        @if (_dashboard is not null)
+        {
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                <MetricCard Label="Organisations" Value="@_dashboard.TotalOrganisations.ToString()" Subtitle="@($"{_dashboard.ActiveOrganisations} active")" />
+                <MetricCard Label="Suspended" Value="@_dashboard.SuspendedOrganisations.ToString()" Subtitle="Locked tenants" />
+                <MetricCard Label="Demo Tenants" Value="@_dashboard.DemoOrganisations.ToString()" Subtitle="Isolated sandboxes" />
+                <MetricCard Label="Active Memberships" Value="@_dashboard.TotalActiveMemberships.ToString()" Subtitle="Across all orgs" />
+                <MetricCard Label="Pending Support" Value="@_dashboard.PendingSupportRequests.ToString()" Subtitle="Awaiting owner approval" />
+                <MetricCard Label="Security Alerts (24h)" Value="@_dashboard.SecurityAlertsLast24h.ToString()" Subtitle="Denied / policy events" />
+            </div>
+        }
+
+        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+            @foreach (var tab in _tabs)
+            {
+                <button type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors @(_activeTab == tab.Key ? "bg-slate-900 text-white dark:bg-sky-600" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300")"
+                        @onclick="() => _activeTab = tab.Key">
+                    @tab.Label
+                </button>
+            }
+        </div>
+
+        @if (_activeTab == "organisations")
+        {
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div class="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <h2 class="text-sm font-bold mb-3">Organisations &amp; Administration Modes</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                                <tr>
+                                    <th class="py-2 pr-3">Organisation</th>
+                                    <th class="py-2 pr-3">Type</th>
+                                    <th class="py-2 pr-3">Admin Mode</th>
+                                    <th class="py-2 pr-3">Plan</th>
+                                    <th class="py-2">Change Mode</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                @foreach (var org in _organisations)
+                                {
+                                    <tr>
+                                        <td class="py-2 pr-3 font-semibold">@org.OrganisationName <span class="text-[10px] text-slate-400">#@org.OrganisationId</span></td>
+                                        <td class="py-2 pr-3">@(org.IsDemoEnvironment ? "Demo Sandbox" : org.OrganisationType)</td>
+                                        <td class="py-2 pr-3">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200">@org.AdministrationMode</span>
+                                        </td>
+                                        <td class="py-2 pr-3">@org.SubscriptionPlanCode</td>
+                                        <td class="py-2 flex gap-1">
+                                            <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[10px] hover:bg-slate-100 dark:hover:bg-slate-800" @onclick="() => SetModeAsync(org.OrganisationId, AdministrationMode.Delegated)">Delegated</button>
+                                            <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[10px] hover:bg-slate-100 dark:hover:bg-slate-800" @onclick="() => SetModeAsync(org.OrganisationId, AdministrationMode.Hybrid)">Hybrid</button>
+                                            <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[10px] hover:bg-slate-100 dark:hover:bg-slate-800" @onclick="() => SetModeAsync(org.OrganisationId, AdministrationMode.Centralized)">Centralized</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+                    <h2 class="text-sm font-bold">Provision Isolated Demo Environment</h2>
+                    <p class="text-xs text-slate-500">Creates a time-limited commercial demo tenant without eFaas dependency. Demo accounts are strictly blocked from production organisations.</p>
+                    <div class="space-y-2 text-xs">
+                        <label class="block">
+                            <span class="font-medium">Demo Organisation ID</span>
+                            <input type="number" @bind="_demoOrgId" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                        </label>
+                        <label class="block">
+                            <span class="font-medium">Demo Organisation Name</span>
+                            <input type="text" @bind="_demoOrgName" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                        </label>
+                        <label class="block">
+                            <span class="font-medium">TTL (Hours)</span>
+                            <input type="number" @bind="_demoTtlHours" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                        </label>
+                        <button type="button" class="w-full rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-semibold py-2 text-xs" @onclick="ProvisionDemoAsync">
+                            Provision Demo Sandbox
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "catalogue")
+        {
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <h2 class="text-sm font-bold mb-3">Master Permission Catalogue (@_permissions.Count permissions)</h2>
+                <div class="overflow-x-auto max-h-[520px]">
+                    <table class="w-full text-xs text-left">
+                        <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500 sticky top-0 bg-white dark:bg-slate-900">
+                            <tr>
+                                <th class="py-2 pr-3">Code</th>
+                                <th class="py-2 pr-3">Module</th>
+                                <th class="py-2 pr-3">Scope</th>
+                                <th class="py-2 pr-3">Risk</th>
+                                <th class="py-2 pr-3">Entitlement</th>
+                                <th class="py-2">Controls</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach (var p in _permissions)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3 font-mono font-semibold">@p.PermissionCode</td>
+                                    <td class="py-1.5 pr-3">@p.ModuleCode</td>
+                                    <td class="py-1.5 pr-3">@p.Scope</td>
+                                    <td class="py-1.5 pr-3">@p.RiskLevel</td>
+                                    <td class="py-1.5 pr-3">@(p.RequiredFeatureKey ?? "Core Platform")</td>
+                                    <td class="py-1.5 text-[11px] text-slate-500">
+                                        @(p.RequiresMfa ? "MFA " : "")@(p.RequiresApproval ? "Approval " : "")@(!p.IsDelegatable ? "Protected" : "Delegatable")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "support")
+        {
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <h2 class="text-sm font-bold mb-3">Controlled Support Access Requests</h2>
+                @if (_supportRequests.Count == 0)
+                {
+                    <p class="text-xs text-slate-500">No support access requests recorded.</p>
+                }
+                else
+                {
+                    <table class="w-full text-xs text-left">
+                        <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                            <tr>
+                                <th class="py-2 pr-3">Ticket</th>
+                                <th class="py-2 pr-3">Org ID</th>
+                                <th class="py-2 pr-3">Reason</th>
+                                <th class="py-2 pr-3">Status</th>
+                                <th class="py-2">Expires (UTC)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach (var sr in _supportRequests)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3 font-mono">@sr.TicketReference</td>
+                                    <td class="py-1.5 pr-3">#@sr.OrganisationId</td>
+                                    <td class="py-1.5 pr-3">@sr.Reason</td>
+                                    <td class="py-1.5 pr-3 font-semibold">@sr.Status</td>
+                                    <td class="py-1.5">@sr.ExpiresAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        }
+        else if (_activeTab == "audit")
+        {
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <h2 class="text-sm font-bold mb-3">Platform IAM Security Audit Log</h2>
+                <div class="overflow-x-auto max-h-[520px]">
+                    <table class="w-full text-xs text-left">
+                        <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                            <tr>
+                                <th class="py-2 pr-3">UTC Timestamp</th>
+                                <th class="py-2 pr-3">Org</th>
+                                <th class="py-2 pr-3">Actor</th>
+                                <th class="py-2 pr-3">Action</th>
+                                <th class="py-2 pr-3">Result</th>
+                                <th class="py-2">Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach (var ev in _securityEvents)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3 font-mono">@ev.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td class="py-1.5 pr-3">@(ev.OrganisationId?.ToString() ?? "Platform")</td>
+                                    <td class="py-1.5 pr-3">#@ev.ActorUserId</td>
+                                    <td class="py-1.5 pr-3 font-semibold">@ev.Action</td>
+                                    <td class="py-1.5 pr-3">@ev.Result</td>
+                                    <td class="py-1.5 text-slate-500">@ev.Reason</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private readonly (string Key, string Label)[] _tabs =
+    [
+        ("organisations", "Organisations & Modes"),
+        ("catalogue", "Permission Catalogue"),
+        ("support", "Support Access"),
+        ("audit", "Platform Audit Log")
+    ];
+
+    private string _activeTab = "organisations";
+    private bool _loading = true;
+    private bool _accessDenied;
+    private string? _statusMessage;
+
+    private IamPlatformDashboardDto? _dashboard;
+    private List<OrganisationIamConfigDto> _organisations = [];
+    private List<IamPermissionDto> _permissions = [];
+    private List<SupportAccessRequestDto> _supportRequests = [];
+    private List<IamSecurityEventDto> _securityEvents = [];
+
+    private long _demoOrgId = 9001;
+    private string _demoOrgName = "PeopleAxis Resort Sandbox";
+    private int _demoTtlHours = 72;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _accessDenied = false;
+        try
+        {
+            _dashboard = await IamApi.GetPlatformDashboardAsync();
+            _organisations = (await IamApi.ListPlatformOrganisationsAsync()).ToList();
+            _permissions = (await IamApi.GetPermissionCatalogueAsync()).ToList();
+            _supportRequests = (await IamApi.ListPlatformSupportRequestsAsync()).ToList();
+            _securityEvents = (await IamApi.ListPlatformSecurityEventsAsync(100)).ToList();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            _accessDenied = true;
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Could not load Platform IAM data: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SetModeAsync(long orgId, AdministrationMode mode)
+    {
+        try
+        {
+            await IamApi.ChangeAdministrationModeAsync(orgId, mode, $"Platform governance update to {mode}");
+            _statusMessage = $"Organisation #{orgId} administration mode updated to {mode}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Mode change rejected: {ex.Message}";
+        }
+    }
+
+    private async Task ProvisionDemoAsync()
+    {
+        try
+        {
+            var created = await IamApi.ProvisionDemoOrgAsync(_demoOrgId, _demoOrgName, _demoTtlHours);
+            _statusMessage = $"Demo sandbox '{created?.OrganisationName}' (#{created?.OrganisationId}) provisioned with {_demoTtlHours}h TTL.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Demo provisioning failed: {ex.Message}";
+        }
+    }
+}

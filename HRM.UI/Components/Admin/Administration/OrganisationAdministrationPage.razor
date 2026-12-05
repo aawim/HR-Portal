@@ -1,0 +1,565 @@
+@page "/admin/administration"
+@using HRM.Components.Shared
+@using HRM.IdentityAccess.Contracts
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject IdentityAccessApiClient IamApi
+
+<PageTitle>Organisation Administration &amp; IAM - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Organisation Administration &amp; Access Control"
+                          Subtitle="Independent organisation user management, custom roles, permission matrix, effective access inspection, invitations, security policies, and access reviews."
+                          Badge="@(_dashboard?.AdministrationMode.ToString() ?? "DELEGATED")" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-teal-200 bg-teal-50 dark:bg-teal-950/30 dark:border-teal-800 px-3 py-2 text-xs text-teal-900 dark:text-teal-200 flex items-center justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="text-xs font-semibold underline" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+            Loading Organisation IAM Workspace...
+        </div>
+    }
+    else
+    {
+        @if (_dashboard is not null)
+        {
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+                <MetricCard Label="Active Memberships" Value="@($"{_dashboard.ActiveMemberships} / {_dashboard.ActiveSeatLimit}")" Subtitle="@($"{_dashboard.SuspendedMemberships} suspended")" />
+                <MetricCard Label="Org Admins" Value="@_dashboard.OrganisationAdministrators.ToString()" Subtitle="Owner &amp; delegated" />
+                <MetricCard Label="Custom Roles" Value="@_dashboard.CustomRoles.ToString()" Subtitle="@($"{_roles.Count} total roles")" />
+                <MetricCard Label="Pending Invites" Value="@_dashboard.PendingInvitations.ToString()" Subtitle="Single-use tokens" />
+                <MetricCard Label="Missing MFA" Value="@_dashboard.UsersMissingRequiredMfa.ToString()" Subtitle="Policy compliance" />
+                <MetricCard Label="Open Reviews" Value="@_dashboard.OpenAccessReviews.ToString()" Subtitle="@($"{_dashboard.RecentSecurityEvents} events (7d)")" />
+            </div>
+        }
+
+        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+            @foreach (var tab in _tabs)
+            {
+                <button type="button"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors @(_activeTab == tab.Key ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300")"
+                        @onclick="() => _activeTab = tab.Key">
+                    @tab.Label
+                </button>
+            }
+        </div>
+
+        @if (_activeTab == "users")
+        {
+            <!-- 3-Panel Compact Enterprise User Management Workspace -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <!-- Left Panel: User Directory -->
+                <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase tracking-wide text-slate-500">Organisation Users</h2>
+                        <span class="text-[11px] text-slate-400">@_memberships.Count</span>
+                    </div>
+                    <input type="text" placeholder="Search name or email..." @bind="_userSearch" @bind:event="oninput"
+                           class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-xs" />
+                    <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[460px] overflow-y-auto">
+                        @foreach (var m in FilteredMemberships)
+                        {
+                            <button type="button"
+                                    class="w-full text-left px-2 py-2 rounded-lg transition-colors @(_selectedMembership?.MembershipId == m.MembershipId ? "bg-teal-50 dark:bg-teal-950/40" : "hover:bg-slate-50 dark:hover:bg-slate-800/60")"
+                                    @onclick="() => SelectMembershipAsync(m)">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-semibold truncate">@m.UserDisplayName</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded-full @(m.Status == MembershipStatus.Active ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")">@m.Status</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 truncate">@m.UserEmail</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">@m.MembershipType @(m.IsOrganisationOwner ? "• Owner" : "")</div>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <!-- Centre Panel: Selected Membership & Role Assignment -->
+                <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-3">
+                    @if (_selectedMembership is null)
+                    {
+                        <p class="text-xs text-slate-500 p-4 text-center">Select a user from the directory to manage membership, portals, and roles.</p>
+                    }
+                    else
+                    {
+                        <div class="border-b border-slate-200 dark:border-slate-800 pb-2">
+                            <h3 class="text-sm font-bold">@_selectedMembership.UserDisplayName</h3>
+                            <p class="text-xs text-slate-500">@_selectedMembership.UserEmail</p>
+                            <div class="flex flex-wrap gap-1.5 mt-2 text-[10px]">
+                                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Membership #@_selectedMembership.MembershipId</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Perm v@_selectedMembership.PermissionVersion</span>
+                                @if (_selectedMembership.AdminPortalEnabled)
+                                {
+                                    <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-900">Admin Portal</span>
+                                }
+                                @if (_selectedMembership.OnlinePortalEnabled)
+                                {
+                                    <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900">Online Portal</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="space-y-2 text-xs">
+                            <div class="font-semibold">Assign Role with Scope</div>
+                            <select @bind="_assignRoleId" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs">
+                                <option value="0">-- Select Organisation Role --</option>
+                                @foreach (var r in _roles.Where(x => x.IsActive))
+                                {
+                                    <option value="@r.RoleId">@r.RoleName (@r.PermissionCodes.Count perms)</option>
+                                }
+                            </select>
+                            <select @bind="_assignScopeType" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs">
+                                <option value="@DataAccessScopeType.Organisation">Entire Organisation</option>
+                                <option value="@DataAccessScopeType.Department">Department Scope</option>
+                                <option value="@DataAccessScopeType.Branch">Branch Scope</option>
+                                <option value="@DataAccessScopeType.OwnRecords">Own Records Only</option>
+                            </select>
+                            <button type="button" class="w-full rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold py-1.5 text-xs" @onclick="AssignRoleToSelectedAsync">
+                                Assign Role
+                            </button>
+                        </div>
+
+                        <div class="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                            @if (_selectedMembership.Status == MembershipStatus.Active)
+                            {
+                                <button type="button" class="flex-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 py-1.5 text-xs font-semibold" @onclick="() => ToggleMemberStatusAsync(MembershipStatus.Suspended)">
+                                    Suspend Membership
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="flex-1 rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50 py-1.5 text-xs font-semibold" @onclick="() => ToggleMemberStatusAsync(MembershipStatus.Active)">
+                                    Reactivate Membership
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <!-- Right Panel: Effective Access Inspector -->
+                <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                    <h2 class="text-xs font-bold uppercase tracking-wide text-slate-500">Effective Access Inspector</h2>
+                    @if (_effectiveAccess is null)
+                    {
+                        <p class="text-xs text-slate-500">Select a user to inspect why each permission is granted or blocked.</p>
+                    }
+                    else
+                    {
+                        <div class="text-[11px] text-slate-500">
+                            Authorised: <strong class="text-slate-900 dark:text-slate-100">@_effectiveAccess.IsAuthorisedInOrganisation</strong> •
+                            Effective permissions: <strong>@_effectiveAccess.EffectivePermissionCodes.Count</strong>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+                            @foreach (var g in _effectiveAccess.Grants)
+                            {
+                                <div class="py-2 text-xs">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-mono font-semibold">@g.PermissionCode</span>
+                                        <span class="text-[10px] px-1.5 py-0.5 rounded @(g.IsBlockedByEntitlement ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")">@g.Status</span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500">Granted through: @g.GrantedThrough</div>
+                                    <div class="text-[10px] text-slate-400">Scope: @string.Join(", ", g.Scopes.Select(s => s.TargetLabel))</div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (_activeTab == "roles")
+        {
+            <!-- 3-Panel Role & Module-Grouped Permission Matrix Workspace -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div class="lg:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase text-slate-500">Organisation Roles</h2>
+                        <button type="button" class="text-[11px] font-semibold text-teal-700 underline" @onclick="ProvisionDefaultsAsync">Provision Templates</button>
+                    </div>
+                    <div class="space-y-1 max-h-[340px] overflow-y-auto">
+                        @foreach (var r in _roles)
+                        {
+                            <button type="button"
+                                    class="w-full text-left px-2.5 py-2 rounded-lg text-xs @(_selectedRole?.RoleId == r.RoleId ? "bg-teal-50 dark:bg-teal-950/40 font-semibold" : "hover:bg-slate-50 dark:hover:bg-slate-800")"
+                                    @onclick="() => SelectRole(r)">
+                                <div class="flex items-center justify-between">
+                                    <span>@r.RoleName</span>
+                                    <span class="text-[10px] text-slate-400">@r.AssignedUserCount users</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400">@r.RoleCode @(r.IsProtected ? "• Protected" : "")</div>
+                            </button>
+                        }
+                    </div>
+                    <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                        <input type="text" placeholder="New custom role name" @bind="_newRoleName" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1 text-xs" />
+                        <button type="button" class="w-full rounded-lg bg-teal-700 text-white py-1.5 text-xs font-semibold" @onclick="CreateCustomRoleAsync">Create Custom Role</button>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase text-slate-500">Permission Matrix @(_selectedRole is not null ? $"— {_selectedRole.RoleName}" : "")</h2>
+                        @if (_selectedRole is not null && !_selectedRole.IsProtected)
+                        {
+                            <div class="flex gap-1.5">
+                                <button type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold" @onclick="AnalyzeImpactAsync">Preview Impact</button>
+                                <button type="button" class="px-2.5 py-1 rounded-lg bg-teal-700 text-white text-xs font-semibold" @onclick="SaveSelectedRoleAsync">Save Permissions</button>
+                            </div>
+                        }
+                    </div>
+                    <div class="overflow-x-auto max-h-[460px]">
+                        @foreach (var group in _permissions.Where(p => p.Scope == PermissionScope.Organisation).GroupBy(p => p.ModuleCode))
+                        {
+                            <div class="mb-3">
+                                <div class="text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 px-2 py-1 rounded">@group.Key</div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1 px-1">
+                                    @foreach (var perm in group)
+                                    {
+                                        var isChecked = _draftPermissions.Contains(perm.PermissionCode);
+                                        <label class="flex items-center justify-between gap-2 text-xs py-1 px-2 rounded hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer">
+                                            <span class="flex items-center gap-2">
+                                                <input type="checkbox" checked="@isChecked" disabled="@(_selectedRole is null || _selectedRole.IsProtected)"
+                                                       @onchange="(e) => TogglePermission(perm.PermissionCode, (bool)(e.Value ?? false))" />
+                                                <span class="font-mono text-[11px]">@perm.PermissionCode</span>
+                                            </span>
+                                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">@perm.RiskLevel</span>
+                                        </label>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="lg:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                    <h2 class="text-xs font-bold uppercase text-slate-500">Impact &amp; Governance</h2>
+                    @if (_roleImpact is not null)
+                    {
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 p-2.5 text-xs space-y-1">
+                            <div class="font-bold">Affected Users: @_roleImpact.AffectedUserCount</div>
+                            <div>Added: @_roleImpact.AddedPermissions.Count | Removed: @_roleImpact.RemovedPermissions.Count</div>
+                            @if (_roleImpact.HighRiskAdditions.Count > 0)
+                            {
+                                <div class="text-rose-700 font-semibold">High-risk additions: @string.Join(", ", _roleImpact.HighRiskAdditions)</div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-xs text-slate-500">Modify permissions and click <strong>Preview Impact</strong> to see affected users and risk level changes before saving.</p>
+                    }
+                </div>
+            </div>
+        }
+        else if (_activeTab == "invitations")
+        {
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+                    <h2 class="text-sm font-bold">Send Secure User Invitation</h2>
+                    <input type="email" placeholder="Recipient email" @bind="_inviteEmail" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                    <input type="text" placeholder="Full name" @bind="_inviteName" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                    <select @bind="_inviteRoleId" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5">
+                        <option value="0">-- Initial Role (optional) --</option>
+                        @foreach (var r in _roles.Where(x => x.IsActive))
+                        {
+                            <option value="@r.RoleId">@r.RoleName</option>
+                        }
+                    </select>
+                    <button type="button" class="w-full rounded-lg bg-teal-700 text-white py-2 font-semibold" @onclick="SendInvitationAsync">Generate Single-Use Invitation</button>
+                    @if (!string.IsNullOrWhiteSpace(_lastOneTimeToken))
+                    {
+                        <div class="rounded-lg bg-slate-100 dark:bg-slate-800 p-2 font-mono text-[10px] break-all">
+                            <div class="font-sans font-bold text-slate-700 dark:text-slate-200 mb-1">One-Time Token (stored only as SHA-256 hash):</div>
+                            @_lastOneTimeToken
+                        </div>
+                    }
+                </div>
+                <div class="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <h2 class="text-sm font-bold mb-2">Organisation Invitations (@_invitations.Count)</h2>
+                    <table class="w-full text-xs text-left">
+                        <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                            <tr>
+                                <th class="py-1.5 pr-3">Recipient</th>
+                                <th class="py-1.5 pr-3">Status</th>
+                                <th class="py-1.5">Expires (UTC)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach (var inv in _invitations)
+                            {
+                                <tr>
+                                    <td class="py-1.5 pr-3">@inv.FullName <span class="text-slate-400">(@inv.Email)</span></td>
+                                    <td class="py-1.5 pr-3 font-semibold">@inv.Status</td>
+                                    <td class="py-1.5">@inv.ExpiresAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (_activeTab == "security")
+        {
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                @if (_authPolicy is not null)
+                {
+                    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 text-xs">
+                        <h2 class="text-sm font-bold">Authentication &amp; Conditional Access Policy</h2>
+                        <label class="flex items-center gap-2"><input type="checkbox" @bind="_authPolicy.RequireMfaForAdmins" /> Require MFA for Organisation Administrators</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" @bind="_authPolicy.RequireMfaForAll" /> Require MFA for All Users</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" @bind="_authPolicy.MandatorySso" /> Enforce Mandatory Enterprise SSO</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" @bind="_authPolicy.PreserveEfaas" /> Preserve Optional eFaas Regional Login</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label>Session Duration (min)<input type="number" @bind="_authPolicy.SessionDurationMinutes" class="mt-1 w-full rounded border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1" /></label>
+                            <label>Min Password Length<input type="number" @bind="_authPolicy.MinPasswordLength" class="mt-1 w-full rounded border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1" /></label>
+                        </div>
+                        <button type="button" class="rounded-lg bg-teal-700 text-white px-4 py-1.5 font-semibold" @onclick="SaveAuthPolicyAsync">Save Auth Policy</button>
+                    </div>
+                }
+
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold">Periodic Access Reviews (@_accessReviews.Count)</h2>
+                        <button type="button" class="rounded-lg bg-slate-900 dark:bg-teal-700 text-white px-3 py-1 text-xs font-semibold" @onclick="StartAccessReviewAsync">Start Quarterly Review</button>
+                    </div>
+                    @foreach (var rev in _accessReviews)
+                    {
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5">
+                            <div class="flex items-center justify-between font-semibold">
+                                <span>@rev.Title (@rev.Cycle)</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">@rev.Status</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">@rev.Items.Count memberships • Due @rev.DueAtUtc.ToString("yyyy-MM-dd")</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private readonly (string Key, string Label)[] _tabs =
+    [
+        ("users", "Users & Effective Access"),
+        ("roles", "Roles & Permission Matrix"),
+        ("invitations", "Invitations"),
+        ("security", "Security Policies & Reviews")
+    ];
+
+    private string _activeTab = "users";
+    private bool _loading = true;
+    private string? _statusMessage;
+
+    private IamOrganisationDashboardDto? _dashboard;
+    private List<OrganisationMembershipDto> _memberships = [];
+    private List<IamRoleDto> _roles = [];
+    private List<IamPermissionDto> _permissions = [];
+    private List<IamInvitationDto> _invitations = [];
+    private List<AccessReviewDto> _accessReviews = [];
+    private IamAuthPolicyDto? _authPolicy;
+
+    private string _userSearch = string.Empty;
+    private OrganisationMembershipDto? _selectedMembership;
+    private EffectiveAccessResult? _effectiveAccess;
+    private long _assignRoleId;
+    private DataAccessScopeType _assignScopeType = DataAccessScopeType.Organisation;
+
+    private IamRoleDto? _selectedRole;
+    private HashSet<string> _draftPermissions = new(StringComparer.OrdinalIgnoreCase);
+    private RoleImpactAnalysisDto? _roleImpact;
+    private string _newRoleName = string.Empty;
+
+    private string _inviteEmail = string.Empty;
+    private string _inviteName = string.Empty;
+    private long _inviteRoleId;
+    private string? _lastOneTimeToken;
+
+    private IEnumerable<OrganisationMembershipDto> FilteredMemberships =>
+        string.IsNullOrWhiteSpace(_userSearch)
+            ? _memberships
+            : _memberships.Where(m => m.UserDisplayName.Contains(_userSearch, StringComparison.OrdinalIgnoreCase) || m.UserEmail.Contains(_userSearch, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _dashboard = await IamApi.GetOrgDashboardAsync();
+            _memberships = (await IamApi.ListOrgMembershipsAsync()).ToList();
+            _roles = (await IamApi.ListOrgRolesAsync()).ToList();
+            _permissions = (await IamApi.GetPermissionCatalogueAsync()).ToList();
+            _invitations = (await IamApi.ListInvitationsAsync()).ToList();
+            _authPolicy = await IamApi.GetAuthPolicyAsync();
+            _accessReviews = (await IamApi.ListAccessReviewsAsync()).ToList();
+
+            if (_selectedMembership is null && _memberships.Count > 0)
+                await SelectMembershipAsync(_memberships[0]);
+            if (_selectedRole is null && _roles.Count > 0)
+                SelectRole(_roles[0]);
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Unable to load Organisation IAM workspace: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectMembershipAsync(OrganisationMembershipDto m)
+    {
+        _selectedMembership = m;
+        _effectiveAccess = await IamApi.GetEffectiveAccessAsync(m.UserId);
+    }
+
+    private async Task AssignRoleToSelectedAsync()
+    {
+        if (_selectedMembership is null || _assignRoleId <= 0) return;
+        try
+        {
+            var scopes = new List<DataAccessScopeDto>
+            {
+                new() { OrganisationId = _selectedMembership.OrganisationId, ScopeType = _assignScopeType, TargetLabel = _assignScopeType.ToString() }
+            };
+            await IamApi.AssignRoleAsync(_selectedMembership.MembershipId, _assignRoleId, scopes);
+            _statusMessage = $"Role assigned to {_selectedMembership.UserDisplayName}.";
+            _effectiveAccess = await IamApi.GetEffectiveAccessAsync(_selectedMembership.UserId);
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Role assignment blocked: {ex.Message}";
+        }
+    }
+
+    private async Task ToggleMemberStatusAsync(MembershipStatus newStatus)
+    {
+        if (_selectedMembership is null) return;
+        try
+        {
+            await IamApi.ChangeMembershipStatusAsync(_selectedMembership.MembershipId, newStatus, $"Admin action: {newStatus}");
+            _statusMessage = $"Membership status updated to {newStatus}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Status update blocked: {ex.Message}";
+        }
+    }
+
+    private void SelectRole(IamRoleDto role)
+    {
+        _selectedRole = role;
+        _draftPermissions = new HashSet<string>(role.PermissionCodes, StringComparer.OrdinalIgnoreCase);
+        _roleImpact = null;
+    }
+
+    private void TogglePermission(string code, bool enabled)
+    {
+        if (enabled) _draftPermissions.Add(code);
+        else _draftPermissions.Remove(code);
+    }
+
+    private async Task ProvisionDefaultsAsync()
+    {
+        await IamApi.ProvisionDefaultRolesAsync();
+        _statusMessage = "Default role templates provisioned for this organisation.";
+        await LoadAsync();
+    }
+
+    private async Task CreateCustomRoleAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newRoleName)) return;
+        try
+        {
+            var code = _newRoleName.Trim().ToUpperInvariant().Replace(' ', '_');
+            var created = await IamApi.CreateCustomRoleAsync(new IamRoleDto { RoleCode = code, RoleName = _newRoleName.Trim(), Description = "Custom organisation role", PermissionCodes = ["employees.view"] });
+            _newRoleName = string.Empty;
+            _statusMessage = $"Custom role '{created?.RoleName}' created.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Create role blocked: {ex.Message}";
+        }
+    }
+
+    private async Task AnalyzeImpactAsync()
+    {
+        if (_selectedRole is null) return;
+        _roleImpact = await IamApi.AnalyzeRoleImpactAsync(_selectedRole.RoleId, _draftPermissions.ToList());
+    }
+
+    private async Task SaveSelectedRoleAsync()
+    {
+        if (_selectedRole is null) return;
+        try
+        {
+            _selectedRole.PermissionCodes = _draftPermissions.ToList();
+            await IamApi.UpdateCustomRoleAsync(_selectedRole.RoleId, _selectedRole);
+            _statusMessage = $"Role '{_selectedRole.RoleName}' updated and active sessions notified.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Role update blocked: {ex.Message}";
+        }
+    }
+
+    private async Task SendInvitationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_inviteEmail) || string.IsNullOrWhiteSpace(_inviteName)) return;
+        try
+        {
+            var roleIds = _inviteRoleId > 0 ? new List<long> { _inviteRoleId } : new List<long>();
+            var res = await IamApi.CreateInvitationAsync(_inviteEmail, _inviteName, MembershipType.Employee, roleIds);
+            _lastOneTimeToken = res?.OneTimeRawToken;
+            _inviteEmail = string.Empty;
+            _inviteName = string.Empty;
+            _statusMessage = "Single-use invitation generated. Raw token is shown once below.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Invitation failed: {ex.Message}";
+        }
+    }
+
+    private async Task SaveAuthPolicyAsync()
+    {
+        if (_authPolicy is null) return;
+        try
+        {
+            _authPolicy = await IamApi.SaveAuthPolicyAsync(_authPolicy);
+            _statusMessage = "Organisation authentication policy saved.";
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Auth policy rejected: {ex.Message}";
+        }
+    }
+
+    private async Task StartAccessReviewAsync()
+    {
+        try
+        {
+            await IamApi.StartAccessReviewAsync($"Quarterly Access Review ({DateTime.UtcNow:yyyy-MM})", "Quarterly");
+            _statusMessage = "New quarterly access review started.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Could not start review: {ex.Message}";
+        }
+    }
+}
