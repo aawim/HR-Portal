@@ -1,0 +1,50 @@
+@page "/admin/executive/dashboard"
+@attribute [Authorize]
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.EmploymentPolicies
+@using HRM.Application.Interfaces.EmploymentPolicies
+@using HRM.Services.Interfaces
+@rendermode InteractiveServer
+
+@inject ICommercialEmploymentService CommercialService
+@inject IEmploymentPolicyService PolicyService
+@inject IUserAccessService UserAccess
+
+<PageTitle>Corporate Executive Dashboard - PeopleAxis</PageTitle>
+
+<div class="mx-auto max-w-7xl p-2 flex flex-col gap-3">
+    <PeopleAxisPageHeader Title="Corporate &amp; SOE Executive Dashboard"
+                          Subtitle="Workforce budget utilisation, employment policy coverage, and verified financial ratios. Unavailable external financial feeds are explicitly marked."
+                          Icon="ChartNoAxesCombined"
+                          BadgeText="Executive Analytics"
+                          BadgeTone="blue" />
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <MetricCard Label="Actual / Approved Headcount" Value="@(_budget is null ? "Unavailable" : $"{_budget.ActualHeadcount} / {_budget.ApprovedHeadcount}")" Hint="@(_budget is null ? "Configure workforce budget" : $"Vacancies: {Math.Max(0, _budget.ApprovedHeadcount - _budget.ActualHeadcount)}")" Icon="Users" Tone="blue" />
+        <MetricCard Label="Committed Payroll Cost" Value="@(_budget is null ? "Unavailable" : $"{_budget.CurrencyCode} {_budget.CommittedPayrollCost:N2}")" Hint="@(_budget is null ? "No budget configured" : $"Budget: {_budget.ApprovedPayrollBudget:N2}")" Icon="Wallet" Tone="teal" />
+        <MetricCard Label="Revenue / Profit per Employee" Value="Unavailable" Hint="Requires approved ERP financial feed" Icon="Banknote" Tone="slate" />
+        <MetricCard Label="Active Policies &amp; Contracts" Value="@($"{_overview.ActivePoliciesCount} / {_contractsCount}")" Hint="@($"{_bandsCount} corporate salary bands")" Icon="ShieldCheck" Tone="emerald" />
+    </div>
+</div>
+
+@code {
+    private int _orgId = 1;
+    private WorkforceBudgetDto? _budget;
+    private OrganisationPolicyOverviewDto _overview = new();
+    private int _contractsCount;
+    private int _bandsCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        if (actor is not null)
+        {
+            _orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
+            if (_orgId <= 0) _orgId = 1;
+        }
+        _budget = CommercialService.GetBudget(_orgId, DateTime.UtcNow.Year);
+        _overview = await PolicyService.GetOverviewAsync(_orgId);
+        _contractsCount = CommercialService.ListContracts(_orgId).Count;
+        _bandsCount = CommercialService.ListSalaryBands(_orgId).Count;
+    }
+}

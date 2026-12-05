@@ -1,0 +1,344 @@
+@page "/admin/organisation/employment-policies"
+@page "/admin/organisation/employment-policies/{Tab}"
+@attribute [Authorize]
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.EmploymentPolicies
+@using HRM.Application.Interfaces.EmploymentPolicies
+@using HRM.Services.Interfaces
+@rendermode InteractiveServer
+
+@inject IEmploymentPolicyService PolicyService
+@inject IEmploymentPolicySimulationService SimulationService
+@inject IStatutoryComplianceService ComplianceService
+@inject ICommercialEmploymentService CommercialService
+@inject IUserAccessService UserAccess
+@inject NavigationManager Navigation
+
+<PageTitle>Employment Policy Management Centre - PeopleAxis</PageTitle>
+
+<div class="mx-auto max-w-full p-2 flex flex-col gap-3">
+    <PeopleAxisPageHeader Title="Organisation Employment Policy Centre"
+                          Subtitle="Policy-driven governance for Government Civil Service, State-Owned Enterprises (SOEs), Corporate Groups, and Private Sector organisations."
+                          Icon="ShieldCheck"
+                          BadgeText="Policy Engine"
+                          BadgeTone="teal">
+        <Actions>
+            <a href="/admin/compensation/incentives" class="app-button app-button-secondary app-button-sm">
+                <AppIcon Name="Target" Class="text-xs" />
+                <span>Incentives</span>
+            </a>
+            <a href="/admin/executive/dashboard" class="app-button app-button-neutral app-button-sm">
+                <AppIcon Name="ChartNoAxesCombined" Class="text-xs" />
+                <span>Executive Dashboard</span>
+            </a>
+        </Actions>
+    </PeopleAxisPageHeader>
+
+    @if (!string.IsNullOrWhiteSpace(_feedback))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs text-emerald-800 dark:text-emerald-200">@_feedback</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 p-2.5 text-xs text-rose-800 dark:text-rose-200">@_error</div>
+    }
+
+    <!-- 17-Tab Policy Navigation Strip -->
+    <div class="w-full overflow-x-auto border-b border-slate-200 dark:border-slate-700">
+        <nav class="flex items-center gap-1 min-w-max pb-1.5" aria-label="Employment Policy Sections">
+            @foreach (var tab in PolicyTabs)
+            {
+                var active = _activeTab.Equals(tab.Key, StringComparison.OrdinalIgnoreCase);
+                <button type="button"
+                        @onclick="() => SelectTab(tab.Key)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-semibold transition @(active ? "bg-teal-600 text-white shadow-xs" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800")">
+                    @tab.Label
+                </button>
+            }
+        </nav>
+    </div>
+
+    @if (_activeTab == "overview")
+    {
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <MetricCard Label="Active Policies" Value="@_overview.ActivePoliciesCount.ToString()" Hint="@($"{_overview.DraftPoliciesCount} drafts")" Icon="ShieldCheck" Tone="teal" />
+            <MetricCard Label="Active Regimes" Value="@_overview.ActiveRegimesCount.ToString()" Hint="Multi-regime capable" Icon="Users" Tone="blue" />
+            <MetricCard Label="Corporate Salary Bands" Value="@_salaryBands.Count.ToString()" Hint="Band & step modes" Icon="Banknote" Tone="emerald" />
+            <MetricCard Label="Versioned Contracts" Value="@_contracts.Count.ToString()" Hint="Immutable signed history" Icon="document" Tone="amber" />
+        </div>
+
+        <!-- Starter Templates & Policy Simulation -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configurable Policy Templates (9 Profiles)</h2>
+                    <p class="text-xs text-slate-500">Editable starting points — never hardcoded or falsely presented as legally certified.</p>
+                </div>
+                <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                    @foreach (var t in _templates)
+                    {
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-between gap-2 text-xs">
+                            <div class="min-w-0">
+                                <p class="font-bold text-slate-900 dark:text-slate-100 truncate">@t.Name</p>
+                                <p class="text-[11px] text-slate-500 truncate">@t.Description</p>
+                            </div>
+                            <button type="button" class="app-button app-button-secondary app-button-sm shrink-0" @onclick="() => CreateFromTemplateAsync(t)">
+                                Apply Draft
+                            </button>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Live Policy Resolution Simulator</h2>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-medium p-1">Employment Regime</label>
+                        <select @bind="_simRegime" class="w-full">
+                            @foreach (var r in Enum.GetValues<EmploymentRegimeType>())
+                            {
+                                <option value="@r">@r</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-medium p-1">Policy Type</label>
+                        <select @bind="_simPolicyType" class="w-full">
+                            @foreach (var pt in Enum.GetValues<EmploymentPolicyType>())
+                            {
+                                <option value="@pt">@pt</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <button type="button" class="app-button app-button-primary app-button-sm" @onclick="RunSimulationAsync">
+                    <AppIcon Name="Sparkles" Class="text-xs" />
+                    <span>Simulate Policy Resolution</span>
+                </button>
+                @if (_simResult is not null)
+                {
+                    <div class="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-3 space-y-1.5">
+                        <p class="font-bold text-blue-900 dark:text-blue-200">@_simResult.PolicyName (@_simResult.PolicyCode v@_simResult.PolicyVersion)</p>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-300">@_simResult.ConflictResolutionExplanation</p>
+                        @if (_simResult.Parameters.Count > 0)
+                        {
+                            <div class="flex flex-wrap gap-1.5 pt-1">
+                                @foreach (var kv in _simResult.Parameters)
+                                {
+                                    <span class="rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono text-[10px]">@kv.Key=@kv.Value</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+    }
+    else if (_activeTab == "compensation")
+    {
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Corporate Grades &amp; Salary Bands (@_salaryBands.Count)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input type="text" @bind="_newBand.GradeCode" placeholder="Grade (e.g. EXEC-1)" />
+                <input type="text" @bind="_newBand.GradeName" placeholder="Grade Name" />
+                <input type="number" @bind="_newBand.MinimumSalary" placeholder="Min Salary" />
+                <input type="number" @bind="_newBand.MaximumSalary" placeholder="Max Salary" />
+                <button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveBandAsync">Add Salary Band</button>
+            </div>
+            @if (_salaryBands.Count > 0)
+            {
+                <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <table class="w-full text-left text-xs">
+                        <thead><tr><th class="p-2">Grade</th><th class="p-2">Mode</th><th class="p-2">Range</th><th class="p-2">Midpoint</th></tr></thead>
+                        <tbody>
+                            @foreach (var b in _salaryBands)
+                            {
+                                <tr>
+                                    <td class="p-2 font-semibold">@b.GradeCode — @b.GradeName</td>
+                                    <td class="p-2">@b.ProgressionMode</td>
+                                    <td class="p-2 font-mono">@b.CurrencyCode @b.MinimumSalary.ToString("N2") – @b.MaximumSalary.ToString("N2")</td>
+                                    <td class="p-2 font-mono">@b.CurrencyCode @b.MidpointSalary.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@PolicyTabs.FirstOrDefault(t => t.Key == _activeTab).Label Policies (@_policies.Count)</h2>
+            </div>
+            @if (_policies.Count == 0)
+            {
+                <p class="text-slate-500">No policies configured yet for Organisation #@_orgId. Apply a starter template from Overview to create an editable draft.</p>
+            }
+            else
+            {
+                <div class="space-y-2">
+                    @foreach (var p in _policies)
+                    {
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="font-bold text-slate-900 dark:text-slate-100">@p.PolicyName <span class="font-mono text-[10px] text-slate-500">(@p.PolicyCode v@p.VersionNumber)</span></p>
+                                <p class="text-[11px] text-slate-500">@p.PolicyType &middot; @p.ScopeLevel &middot; Effective @p.EffectiveFrom.ToString("yyyy-MM-dd")</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold @(p.Status == PolicyStatus.Active ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")">@p.Status</span>
+                                @if (p.Status == PolicyStatus.Draft)
+                                {
+                                    <button type="button" class="app-button app-button-success app-button-sm" @onclick="() => ActivatePolicyAsync(p.PolicyId)">Activate</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => DuplicatePolicyAsync(p)">Duplicate Draft</button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Tab { get; set; }
+
+    private static readonly (string Key, string Label)[] PolicyTabs =
+    [
+        ("overview", "Overview"),
+        ("regimes", "Employment Regimes"),
+        ("frameworks", "Policy Frameworks"),
+        ("compensation", "Compensation"),
+        ("payroll", "Payroll"),
+        ("attendance", "Attendance"),
+        ("leave", "Leave"),
+        ("benefits", "Benefits"),
+        ("recruitment", "Recruitment"),
+        ("performance", "Performance"),
+        ("career", "Career Progression"),
+        ("contracts", "Contracts"),
+        ("disciplinary", "Disciplinary"),
+        ("separation", "Separation"),
+        ("governance", "Governance"),
+        ("compliance", "Compliance"),
+        ("history", "Policy History")
+    ];
+
+    private string _activeTab = "overview";
+    private int _orgId = 1;
+    private int _userId = 1;
+    private OrganisationPolicyOverviewDto _overview = new();
+    private IReadOnlyList<PolicyTemplateDto> _templates = [];
+    private IReadOnlyList<EmploymentPolicyDto> _policies = [];
+    private IReadOnlyList<CorporateSalaryBandDto> _salaryBands = [];
+    private IReadOnlyList<EmploymentContractDto> _contracts = [];
+
+    private EmploymentRegimeType _simRegime = EmploymentRegimeType.Corporate;
+    private EmploymentPolicyType _simPolicyType = EmploymentPolicyType.Compensation;
+    private ResolvedEmploymentPolicyDto? _simResult;
+    private CorporateSalaryBandDto _newBand = new() { CurrencyCode = "MVR" };
+    private string? _feedback;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        if (actor is not null)
+        {
+            _orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
+            if (_orgId <= 0) _orgId = 1;
+            _userId = actor.UserId;
+        }
+        _templates = PolicyService.GetStarterTemplates();
+        await ReloadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        _activeTab = string.IsNullOrWhiteSpace(Tab) ? "overview" : Tab.Trim().ToLowerInvariant();
+    }
+
+    private void SelectTab(string key)
+    {
+        _activeTab = key;
+        Navigation.NavigateTo(key == "overview" ? "/admin/organisation/employment-policies" : $"/admin/organisation/employment-policies/{key}", replace: true);
+    }
+
+    private async Task ReloadAsync()
+    {
+        _overview = await PolicyService.GetOverviewAsync(_orgId);
+        _policies = await PolicyService.ListPoliciesAsync(_orgId);
+        _salaryBands = CommercialService.ListSalaryBands(_orgId);
+        _contracts = CommercialService.ListContracts(_orgId);
+    }
+
+    private async Task CreateFromTemplateAsync(PolicyTemplateDto template)
+    {
+        _error = null;
+        try
+        {
+            var draft = await PolicyService.CreateOrUpdateDraftAsync(_orgId, new EmploymentPolicyDto
+            {
+                FrameworkCode = template.TemplateCode,
+                PolicyCode = $"{template.TemplateCode}_CORE",
+                PolicyName = $"{template.Name} Policy",
+                PolicyType = EmploymentPolicyType.Compensation,
+                ScopeLevel = PolicyScopeLevel.OrganisationFramework,
+                Parameters = new Dictionary<string, string>(template.StarterParameters, StringComparer.OrdinalIgnoreCase)
+            }, _userId);
+            _feedback = $"Created editable draft '{draft.PolicyCode}' from template '{template.Name}'.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ActivatePolicyAsync(int policyId)
+    {
+        _error = null;
+        try
+        {
+            var activated = await PolicyService.ActivatePolicyAsync(_orgId, policyId, _userId);
+            _feedback = $"Activated '{activated.PolicyCode}' v{activated.VersionNumber}.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task DuplicatePolicyAsync(EmploymentPolicyDto policy)
+    {
+        _error = null;
+        var copy = await PolicyService.DuplicateFrameworkAsDraftAsync(_orgId, policy.PolicyId, $"{policy.PolicyCode}_V{policy.VersionNumber + 1}", _userId);
+        _feedback = $"Created draft copy '{copy.PolicyCode}'.";
+        await ReloadAsync();
+    }
+
+    private async Task RunSimulationAsync()
+    {
+        _simResult = await SimulationService.SimulateAsync(new EmploymentPolicyContext
+        {
+            OrganisationId = _orgId,
+            EmploymentRegime = _simRegime,
+            PolicyType = _simPolicyType,
+            EffectiveDate = DateTime.UtcNow.Date
+        });
+    }
+
+    private async Task SaveBandAsync()
+    {
+        _error = null;
+        try
+        {
+            CommercialService.SaveSalaryBand(_orgId, _newBand);
+            _newBand = new CorporateSalaryBandDto { CurrencyCode = "MVR" };
+            _feedback = "Corporate salary band saved.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

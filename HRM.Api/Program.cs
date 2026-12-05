@@ -117,6 +117,13 @@ builder.Services.AddSingleton<HRM.Integrations.Contracts.IIntegrationQueueServic
 builder.Services.AddSingleton<HRM.Integrations.Infrastructure.IntegrationHubService>();
 builder.Services.AddSingleton<HRM.Integrations.Contracts.IPayrollIntegrationOrchestrator>(sp => sp.GetRequiredService<HRM.Integrations.Infrastructure.IntegrationHubService>());
 builder.Services.AddSingleton<HRM.Integrations.Contracts.IIntegrationAuditService>(sp => sp.GetRequiredService<HRM.Integrations.Infrastructure.IntegrationHubService>());
+builder.Services.AddSingleton<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicyResolver>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicyService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicyValidationService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IStatutoryComplianceService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicySimulationService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.ICommercialEmploymentService, HRM.Application.Services.EmploymentPolicies.CommercialEmploymentService>();
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {

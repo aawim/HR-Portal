@@ -1,0 +1,94 @@
+@page "/admin/compensation/incentives"
+@attribute [Authorize]
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.EmploymentPolicies
+@using HRM.Application.Interfaces.EmploymentPolicies
+@using HRM.Services.Interfaces
+@rendermode InteractiveServer
+
+@inject ICommercialEmploymentService CommercialService
+@inject IUserAccessService UserAccess
+
+<PageTitle>Bonus, Commission &amp; Incentive Management - PeopleAxis</PageTitle>
+
+<div class="mx-auto max-w-7xl p-2 flex flex-col gap-3">
+    <PeopleAxisPageHeader Title="Bonus, Commission &amp; Incentive Management"
+                          Subtitle="Configure formula-validated incentive schemes, caps, and automatic Management or Board approval routing."
+                          Icon="Target"
+                          BadgeText="Commercial Compensation"
+                          BadgeTone="teal" />
+
+    @if (!string.IsNullOrWhiteSpace(_feedback))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs text-emerald-800 dark:text-emerald-200">@_feedback</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 p-2.5 text-xs text-rose-800 dark:text-rose-200">@_error</div>
+    }
+
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Create Incentive Scheme (Safe Allowlisted Formula)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div><label class="block font-medium p-1">Scheme Code</label><input type="text" @bind="_newScheme.SchemeCode" placeholder="EXEC_BONUS_2026" class="w-full" /></div>
+            <div><label class="block font-medium p-1">Scheme Name</label><input type="text" @bind="_newScheme.Name" placeholder="Executive Annual KPI Bonus" class="w-full" /></div>
+            <div><label class="block font-medium p-1">Safe Formula (BASIC, GROSS, KPI_SCORE)</label><input type="text" @bind="_newScheme.CalculationFormula" class="w-full font-mono" /></div>
+            <div><label class="block font-medium p-1">Management Approval Limit</label><input type="number" @bind="_newScheme.ManagementApprovalLimit" class="w-full" /></div>
+            <div><label class="block font-medium p-1">Max Cap (Optional)</label><input type="number" @bind="_newScheme.MaxCapAmount" class="w-full" /></div>
+            <div class="flex items-end"><button type="button" class="app-button app-button-primary app-button-sm w-full justify-center" @onclick="SaveSchemeAsync">Save Incentive Scheme</button></div>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configured Schemes (@_schemes.Count) &amp; Allocations (@_allocations.Count)</h2>
+        @foreach (var s in _schemes)
+        {
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-between">
+                <div>
+                    <p class="font-bold">@s.Name <span class="font-mono text-[10px] text-slate-500">(@s.SchemeCode)</span></p>
+                    <p class="text-[11px] text-slate-500">Formula: <code>@s.CalculationFormula</code> &middot; Board approval above @s.ManagementApprovalLimit.ToString("N2")</p>
+                </div>
+                <span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-semibold">Active</span>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private int _orgId = 1;
+    private IncentiveSchemeDto _newScheme = new() { CalculationFormula = "BASIC * 0.15", ManagementApprovalLimit = 50000m };
+    private IReadOnlyList<IncentiveSchemeDto> _schemes = [];
+    private IReadOnlyList<IncentiveAllocationDto> _allocations = [];
+    private string? _feedback;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        if (actor is not null)
+        {
+            _orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
+            if (_orgId <= 0) _orgId = 1;
+        }
+        Reload();
+    }
+
+    private void Reload()
+    {
+        _schemes = CommercialService.ListIncentiveSchemes(_orgId);
+        _allocations = CommercialService.ListIncentiveAllocations(_orgId);
+    }
+
+    private void SaveSchemeAsync()
+    {
+        _error = null;
+        try
+        {
+            CommercialService.SaveIncentiveScheme(_orgId, _newScheme);
+            _newScheme = new() { CalculationFormula = "BASIC * 0.15", ManagementApprovalLimit = 50000m };
+            _feedback = "Incentive scheme validated and saved.";
+            Reload();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}
