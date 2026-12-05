@@ -1,0 +1,411 @@
+@page "/admin/integrations"
+@page "/admin/integrations/{Section}"
+@attribute [Authorize]
+@using HRM.Components.Shared
+@using HRM.Integrations.Contracts
+@using HRM.Integrations.Infrastructure
+@using HRM.Services.Interfaces
+@rendermode InteractiveServer
+
+@inject IIntegrationProviderResolver ProviderResolver
+@inject IntegrationHubService Hub
+@inject IIntegrationQueueService Queue
+@inject IUserAccessService UserAccess
+@inject NavigationManager Navigation
+
+<PageTitle>Enterprise Integrations - PeopleAxis</PageTitle>
+
+<div class="mx-auto max-w-full p-2 flex flex-col gap-3">
+    <PeopleAxisPageHeader Title="Enterprise Integration Hub"
+                          Subtitle="Organisation-isolated SAP ERP, REST, and Secure File Transfer orchestration, GL & cost centre mappings, payroll posting, and reconciliation."
+                          Icon="Plug"
+                          BadgeText="SAP & ERP Ready"
+                          BadgeTone="teal">
+        <Actions>
+            <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => _showContextPanel = !_showContextPanel">
+                <AppIcon Name="PanelsTopLeft" Class="text-xs" />
+                <span>@(_showContextPanel ? "Hide Context" : "Show Context")</span>
+            </button>
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ReloadAsync">
+                <AppIcon Name="refresh" Class="text-xs" />
+                <span>Refresh</span>
+            </button>
+            <button type="button" class="app-button app-button-primary app-button-sm" @onclick='() => NavigateSection("connections")'>
+                <AppIcon Name="add" Class="text-xs" />
+                <span>New Connection</span>
+            </button>
+        </Actions>
+    </PeopleAxisPageHeader>
+
+    @if (!string.IsNullOrWhiteSpace(_feedback))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 p-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+            @_feedback
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 p-2.5 text-xs text-rose-800 dark:text-rose-200">
+            @_error
+        </div>
+    }
+
+    <!-- 3-Panel Enterprise Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <!-- Left Navigation Panel -->
+        <aside class="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 space-y-1">
+            @foreach (var item in NavSections)
+            {
+                var active = _activeSection.Equals(item.Key, StringComparison.OrdinalIgnoreCase);
+                <button type="button"
+                        @onclick="() => NavigateSection(item.Key)"
+                        class="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-left transition @(active ? "bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-200 font-semibold" : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800")">
+                    <AppIcon Name="@item.Icon" Class="text-sm shrink-0" />
+                    <span class="truncate">@item.Label</span>
+                </button>
+            }
+        </aside>
+
+        <!-- Central Working Area -->
+        <section class="@(_showContextPanel ? "lg:col-span-7" : "lg:col-span-10") min-w-0 space-y-3">
+            @if (_activeSection == "overview")
+            {
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <MetricCard Label="Active Connections" Value="@_health.ActiveConnections.ToString()" Hint="@($"{_health.HealthyConnections} verified")" Icon="Plug" Tone="teal" />
+                    <MetricCard Label="Queued / Running" Value="@($"{_health.QueuedJobs} / {_health.RunningJobs}")" Hint="@($"{_health.SuccessfulJobs} succeeded")" Icon="Workflow" Tone="blue" />
+                    <MetricCard Label="Posted Payroll Batches" Value="@_health.PostedPayrollBatches.ToString()" Hint="@($"{_health.PendingFinancialPostings} pending")" Icon="Wallet" Tone="emerald" />
+                    <MetricCard Label="Exceptions & DLQ" Value="@($"{_health.UnreconciledTransactions} / {_health.DeadLetterCount}")" Hint="Unreconciled / Dead Letters" Icon="warning" Tone="amber" />
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Supported Enterprise Connector Profiles</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        @foreach (var p in _providers)
+                        {
+                            <article class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100">@p.ProviderName</h3>
+                                    <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-300">@p.ProviderCode</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">@p.Description</p>
+                                <p class="text-[10px] text-teal-700 dark:text-teal-300 font-medium">
+                                    Capabilities: @string.Join(" · ", p.SupportedCapabilities.Take(4))@(p.SupportedCapabilities.Count > 4 ? $" +{p.SupportedCapabilities.Count - 4}" : "")
+                                </p>
+                            </article>
+                        }
+                    </div>
+                </div>
+            }
+            else if (_activeSection is "connections" or "sap")
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configure Organisation SAP / ERP Connection</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block font-medium p-1">Connection Name</label>
+                            <input type="text" @bind="_newConn.ConnectionName" placeholder="e.g. SAP S/4HANA Finance Test" class="w-full" />
+                        </div>
+                        <div>
+                            <label class="block font-medium p-1">Connector Profile</label>
+                            <select @bind="_newConn.ProviderCode" class="w-full">
+                                @foreach (var p in _providers)
+                                {
+                                    <option value="@p.ProviderCode">@p.ProviderName (@p.ProviderCode)</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium p-1">Environment</label>
+                            <select @bind="_newConn.EnvironmentType" class="w-full">
+                                <option value="@IntegrationEnvironmentType.Development">Development</option>
+                                <option value="@IntegrationEnvironmentType.Test">Test / Sandbox</option>
+                                <option value="@IntegrationEnvironmentType.Staging">Staging</option>
+                                <option value="@IntegrationEnvironmentType.Production">Production</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium p-1">HTTPS Endpoint URL</label>
+                            <input type="url" @bind="_newConn.BaseUrl" placeholder="https://my-sap-tenant.s4hana.ondemand.com" class="w-full" />
+                        </div>
+                        <div>
+                            <label class="block font-medium p-1">SAP Company Code</label>
+                            <input type="text" @bind="_newConn.SapCompanyCode" placeholder="1000" class="w-full font-mono" />
+                        </div>
+                        <div>
+                            <label class="block font-medium p-1">SAP Client</label>
+                            <input type="text" @bind="_newConn.SapClient" placeholder="100" class="w-full font-mono" />
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                            <input type="checkbox" @bind="_newConn.UseSimulator" disabled="@(_newConn.EnvironmentType == IntegrationEnvironmentType.Production)" />
+                            <span>Use Development/Test SAP Simulator (non-production only)</span>
+                        </label>
+                        <button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveConnectionAsync">
+                            <AppIcon Name="save" Class="text-xs" />
+                            <span>Save Connection</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Configured Connections (@_connections.Count)</h3>
+                    @if (_connections.Count == 0)
+                    {
+                        <p class="text-xs text-slate-500 py-3">No SAP or external ERP connections configured for this organisation. Core DHR operations continue normally without SAP.</p>
+                    }
+                    else
+                    {
+                        @foreach (var c in _connections)
+                        {
+                            <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-900 dark:text-slate-100">@c.ConnectionName <span class="font-mono text-[10px] text-slate-500">(@c.ProviderCode)</span></p>
+                                    <p class="text-[11px] text-slate-500">@c.EnvironmentType &middot; Company: @(c.SapCompanyCode ?? "—") &middot; @(c.UseSimulator ? "SIMULATOR" : c.BaseUrl)</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold @(c.IsVerified ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")">
+                                        @(c.IsVerified ? "Verified" : "Unverified")
+                                    </span>
+                                    <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => TestConnectionAsync(c.IntegrationConnectionId)">
+                                        Test (Read-Only)
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+            else if (_activeSection == "payroll")
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">SAP Payroll Financial Posting Batches (@_batches.Count)</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Only approved and finalised payroll runs with balanced Debit = Credit journals can be submitted. Preparers cannot approve their own batches (separation of duties).
+                    </p>
+                    @if (_batches.Count == 0)
+                    {
+                        <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center text-xs text-slate-500">
+                            No payroll financial posting batches prepared yet.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                            <table class="w-full text-left text-xs">
+                                <thead>
+                                    <tr>
+                                        <th class="p-2">Batch</th>
+                                        <th class="p-2">Run</th>
+                                        <th class="p-2">Period</th>
+                                        <th class="p-2">Debit / Credit</th>
+                                        <th class="p-2">Status</th>
+                                        <th class="p-2">SAP Doc</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var b in _batches)
+                                    {
+                                        <tr>
+                                            <td class="p-2 font-mono">#@b.PayrollIntegrationBatchId</td>
+                                            <td class="p-2">Run #@b.PayrollRunId</td>
+                                            <td class="p-2">@b.PostingPeriod/@b.FiscalYear</td>
+                                            <td class="p-2 font-mono">@b.CurrencyCode @b.TotalDebit.ToString("N2")</td>
+                                            <td class="p-2 font-semibold">@b.PostingStatus</td>
+                                            <td class="p-2 font-mono">@(b.ExternalDocumentNumber ?? "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_activeSection == "reconciliation")
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Financial Reconciliation (@_reconciliations.Count)</h2>
+                    @if (_reconciliations.Count == 0)
+                    {
+                        <p class="text-xs text-slate-500">No reconciliation runs recorded yet.</p>
+                    }
+                    else
+                    {
+                        @foreach (var r in _reconciliations)
+                        {
+                            <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex items-center justify-between text-xs">
+                                <div>
+                                    <p class="font-semibold">Batch #@r.PayrollIntegrationBatchId &middot; @r.Classification</p>
+                                    <p class="text-[11px] text-slate-500">Source: @r.CurrencyCode @r.SourceTotal.ToString("N2") vs Target: @r.CurrencyCode @r.TargetTotal.ToString("N2") (Diff: @r.DifferenceAmount.ToString("N2"))</p>
+                                </div>
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold @(r.Classification == ReconciliationClassification.MATCHED ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")">
+                                    @r.Classification
+                                </span>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+            else if (_activeSection == "jobs" || _activeSection == "dead-letters")
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@(_activeSection == "dead-letters" ? $"Dead-Letter Queue ({_deadLetters.Count})" : $"Integration Jobs ({_jobs.Count})")</h2>
+                    <p class="text-xs text-slate-500">Durable background jobs are processed independently by <code>HRM.Integrations.Worker</code> with exponential backoff and idempotency keys.</p>
+                </div>
+            }
+            else
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2">
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@NavSections.FirstOrDefault(n => n.Key == _activeSection).Label</h2>
+                    <p class="text-xs text-slate-500">
+                        Manage organisation-scoped integration configurations, allowlisted field mappings, schedules, conflicts, and audit history.
+                    </p>
+                </div>
+            }
+        </section>
+
+        <!-- Right Context Panel -->
+        @if (_showContextPanel)
+        {
+            <aside class="lg:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-3 text-xs">
+                <h2 class="font-bold text-slate-900 dark:text-slate-100">Context &amp; Governance</h2>
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800 p-2.5 space-y-1">
+                    <p class="font-semibold text-slate-800 dark:text-slate-100">Organisation Scope</p>
+                    <p class="text-[11px] text-slate-500">Organisation ID: <span class="font-mono">@_orgId</span></p>
+                    <p class="text-[11px] text-slate-500">Isolation: Enforced server-side</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800 p-2.5 space-y-1">
+                    <p class="font-semibold text-slate-800 dark:text-slate-100">Security Controls</p>
+                    <ul class="list-disc pl-4 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                        <li>TLS HTTPS &amp; SSRF protection active</li>
+                        <li>AES-256-GCM secret vaulting</li>
+                        <li>Allowlisted mapping transforms only</li>
+                        <li>Separation of duties on payroll approval</li>
+                    </ul>
+                </div>
+                @if (_lastTestResult is not null)
+                {
+                    <div class="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/30 p-2.5 space-y-1">
+                        <p class="font-semibold text-blue-900 dark:text-blue-200">Last Connection Test</p>
+                        <p class="text-[11px]">Status: <strong>@_lastTestResult.Status</strong></p>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-300">@_lastTestResult.Message</p>
+                    </div>
+                }
+            </aside>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Section { get; set; }
+
+    private static readonly (string Key, string Label, string Icon)[] NavSections =
+    [
+        ("overview", "Overview", "LayoutDashboard"),
+        ("connections", "Connections", "Plug"),
+        ("sap", "SAP Profiles", "corporate_fare"),
+        ("definitions", "Definitions", "Workflow"),
+        ("mappings", "Data Mappings", "Network"),
+        ("schedules", "Schedules", "Clock"),
+        ("jobs", "Integration Jobs", "ListChecks"),
+        ("payroll", "Payroll Postings", "Wallet"),
+        ("reconciliation", "Reconciliation", "FileChartColumn"),
+        ("conflicts", "Conflicts", "warning"),
+        ("dead-letters", "Dead Letters", "error"),
+        ("audit", "Audit History", "ClipboardList")
+    ];
+
+    private string _activeSection = "overview";
+    private bool _showContextPanel = true;
+    private int _orgId = 1;
+    private int _userId = 1;
+    private string? _feedback;
+    private string? _error;
+
+    private IntegrationHealthSummaryDto _health = new();
+    private IReadOnlyList<IntegrationProviderDescriptor> _providers = [];
+    private IReadOnlyList<IntegrationConnectionDto> _connections = [];
+    private IReadOnlyList<PayrollIntegrationBatchDto> _batches = [];
+    private IReadOnlyList<IntegrationReconciliationDto> _reconciliations = [];
+    private IReadOnlyList<IntegrationJobDto> _jobs = [];
+    private IReadOnlyList<IntegrationDeadLetterDto> _deadLetters = [];
+    private IntegrationConnectionResult? _lastTestResult;
+
+    private IntegrationConnectionDto _newConn = new()
+    {
+        ProviderCode = IntegrationProviderCodes.SapS4HanaCloud,
+        EnvironmentType = IntegrationEnvironmentType.Test,
+        UseSimulator = true
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        if (actor is not null)
+        {
+            _orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
+            if (_orgId <= 0) _orgId = 1;
+            _userId = actor.UserId;
+        }
+        _providers = ProviderResolver.ListProviders();
+        await ReloadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        _activeSection = string.IsNullOrWhiteSpace(Section) ? "overview" : Section.Trim().ToLowerInvariant();
+    }
+
+    private void NavigateSection(string key)
+    {
+        _activeSection = key;
+        Navigation.NavigateTo(key == "overview" ? "/admin/integrations" : $"/admin/integrations/{key}", replace: true);
+    }
+
+    private async Task ReloadAsync()
+    {
+        _health = await Hub.GetHealthSummaryAsync(_orgId);
+        _connections = Hub.ListConnections(_orgId);
+        _batches = await Hub.ListBatchesAsync(_orgId);
+        _reconciliations = Hub.ListReconciliations(_orgId);
+        _jobs = await Queue.ListJobsAsync(_orgId);
+        _deadLetters = await Queue.ListDeadLettersAsync(_orgId);
+    }
+
+    private async Task SaveConnectionAsync()
+    {
+        _error = null;
+        _feedback = null;
+        try
+        {
+            var saved = await Hub.SaveConnectionAsync(_orgId, _newConn, plainTextSecret: null, _userId);
+            _feedback = $"Saved connection '{saved.ConnectionName}' (#{saved.IntegrationConnectionId}).";
+            _newConn = new IntegrationConnectionDto
+            {
+                ProviderCode = IntegrationProviderCodes.SapS4HanaCloud,
+                EnvironmentType = IntegrationEnvironmentType.Test,
+                UseSimulator = true
+            };
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task TestConnectionAsync(int connectionId)
+    {
+        _error = null;
+        try
+        {
+            _lastTestResult = await Hub.TestConnectionAsync(_orgId, connectionId, _userId);
+            _feedback = $"Connection test completed: {_lastTestResult.Status}.";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}
