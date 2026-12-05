@@ -18,6 +18,7 @@ public sealed class MultiIndustryController : ControllerBase
     private readonly IAcademicWorkforceService _academic;
     private readonly INgoAndRetailWorkforceService _ngoRetail;
     private readonly IUserAccessService _userAccess;
+    private readonly HRM.Api.Services.Persistence.EnterprisePlatformSqlStore _sqlStore;
 
     public MultiIndustryController(
         IIndustryProfileService profiles,
@@ -26,7 +27,8 @@ public sealed class MultiIndustryController : ControllerBase
         IHospitalityWorkforceService hospitality,
         IAcademicWorkforceService academic,
         INgoAndRetailWorkforceService ngoRetail,
-        IUserAccessService userAccess)
+        IUserAccessService userAccess,
+        HRM.Api.Services.Persistence.EnterprisePlatformSqlStore sqlStore)
     {
         _profiles = profiles;
         _ledger = ledger;
@@ -35,6 +37,7 @@ public sealed class MultiIndustryController : ControllerBase
         _academic = academic;
         _ngoRetail = ngoRetail;
         _userAccess = userAccess;
+        _sqlStore = sqlStore;
     }
 
     private async Task<(int OrgId, bool IsAdmin)> RequireOrgAsync()
@@ -57,11 +60,13 @@ public sealed class MultiIndustryController : ControllerBase
     }
 
     [HttpPut("profiles/current")]
-    public async Task<ActionResult<OrganisationIndustryProfileDto>> AssignProfile([FromBody] OrganisationIndustryProfileDto dto)
+    public async Task<ActionResult<OrganisationIndustryProfileDto>> AssignProfile([FromBody] OrganisationIndustryProfileDto dto, CancellationToken ct)
     {
         var (orgId, isAdmin) = await RequireOrgAsync();
         if (orgId <= 0 || !isAdmin) return Forbid();
-        return Ok(_profiles.AssignProfile(orgId, dto));
+        var saved = _profiles.AssignProfile(orgId, dto);
+        await _sqlStore.TryPersistOrganisationIndustryProfileAsync(saved, ct);
+        return Ok(saved);
     }
 
     [HttpGet("payroll-inputs")]
@@ -97,11 +102,14 @@ public sealed class MultiIndustryController : ControllerBase
     }
 
     [HttpPost("field-attendance/ingest")]
-    public async Task<ActionResult<FieldAttendanceEventDto>> IngestFieldAttendance([FromBody] FieldAttendanceEventDto evt)
+    public async Task<ActionResult<FieldAttendanceEventDto>> IngestFieldAttendance([FromBody] FieldAttendanceEventDto evt, CancellationToken ct)
     {
         var (orgId, _) = await RequireOrgAsync();
         if (orgId <= 0) return Forbid();
-        return Ok(_hospitality.IngestFieldAttendance(orgId, evt));
+        var saved = _hospitality.IngestFieldAttendance(orgId, evt);
+        if (!saved.IsDuplicateIgnored)
+            await _sqlStore.TryPersistFieldAttendanceEventAsync(saved, ct);
+        return Ok(saved);
     }
 
     [HttpGet("academic/workloads")]

@@ -21,6 +21,7 @@ public sealed class EmploymentPoliciesController : ControllerBase
     private readonly IStatutoryComplianceService _complianceService;
     private readonly ICommercialEmploymentService _commercialService;
     private readonly IUserAccessService _userAccess;
+    private readonly HRM.Api.Services.Persistence.EnterprisePlatformSqlStore _sqlStore;
 
     public EmploymentPoliciesController(
         IEmploymentPolicyService policyService,
@@ -28,7 +29,8 @@ public sealed class EmploymentPoliciesController : ControllerBase
         IEmploymentPolicySimulationService simulationService,
         IStatutoryComplianceService complianceService,
         ICommercialEmploymentService commercialService,
-        IUserAccessService userAccess)
+        IUserAccessService userAccess,
+        HRM.Api.Services.Persistence.EnterprisePlatformSqlStore sqlStore)
     {
         _policyService = policyService;
         _policyResolver = policyResolver;
@@ -36,6 +38,7 @@ public sealed class EmploymentPoliciesController : ControllerBase
         _complianceService = complianceService;
         _commercialService = commercialService;
         _userAccess = userAccess;
+        _sqlStore = sqlStore;
     }
 
     private async Task<(int OrgId, int UserId, bool IsAdmin)> RequireOrgContextAsync()
@@ -79,7 +82,9 @@ public sealed class EmploymentPoliciesController : ControllerBase
     {
         var (orgId, userId, isAdmin) = await RequireOrgContextAsync();
         if (orgId <= 0 || !isAdmin) return Forbid();
-        return Ok(await _policyService.CreateOrUpdateDraftAsync(orgId, dto, userId, cancellationToken));
+        var saved = await _policyService.CreateOrUpdateDraftAsync(orgId, dto, userId, cancellationToken);
+        await _sqlStore.TryPersistEmploymentPolicyAsync(saved, userId, cancellationToken);
+        return Ok(saved);
     }
 
     [HttpPost("{policyId:int}/activate")]

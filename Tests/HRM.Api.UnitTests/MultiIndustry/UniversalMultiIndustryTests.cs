@@ -169,4 +169,24 @@ public sealed class UniversalMultiIndustryTests
         });
         Assert.Single(ledger.GetExpiringPermits(10, withinDays: 30));
     }
+
+    [Fact]
+    public void EfCoreMigration_EmbedsAllFourAdditiveSqlScripts()
+    {
+        var apiAssembly = typeof(HRM.Migrations.PeopleAxisEnterprisePlatformAndMultiIndustry).Assembly;
+        var expected = new[]
+        {
+            "HRM.Database.Scripts.20261205_PeopleAxisSaaSPlatform.sql",
+            "HRM.Database.Scripts.20261205_EnterpriseIntegrationHub.sql",
+            "HRM.Database.Scripts.20261205_SoeCommercialEmploymentFramework.sql",
+            "HRM.Database.Scripts.20261205_UniversalMultiIndustryHCM.sql"
+        };
+
+        foreach (var resource in expected)
+        {
+            using var stream = apiAssembly.GetManifestResourceStream(resource);
+            Assert.NotNull(stream);
+            Assert.True(stream!.Length > 100);
+        }
+    }
 }

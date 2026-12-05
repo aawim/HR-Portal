@@ -1,0 +1,90 @@
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.MultiIndustry
+@using HRM.Application.Interfaces.MultiIndustry
+@using HRM.Integrations.Contracts
+@using HRM.Integrations.Infrastructure
+
+@inject IntegrationHubService IntegrationHub
+@inject ICompensationInputLedgerService InputLedger
+
+<section class="w-full min-w-0 space-y-3">
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">SAP / ERP Financial Posting &amp; Multi-Industry Input Ledger</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    Organisations without SAP remain unaffected. Approved inputs from Service Charge, Academic Workloads, Tourism Trips, and Sales Commissions are consumed idempotently.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="/admin/integrations/payroll" class="app-button app-button-primary app-button-sm">
+                    <AppIcon Name="Plug" Class="text-xs" />
+                    <span>Open SAP Posting Hub</span>
+                </a>
+                <a href="/admin/organisation/industry-workspace" class="app-button app-button-secondary app-button-sm">
+                    <AppIcon Name="PanelsTopLeft" Class="text-xs" />
+                    <span>Industry Workspace</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <MetricCard Label="Selected Payroll Run" Value="@(PayrollRunId.HasValue ? $"#{PayrollRunId}" : "None")" Hint="Finalised runs only" Icon="Wallet" Tone="blue" />
+            <MetricCard Label="SAP Connections" Value="@_connections.Count.ToString()" Hint="Organisation-scoped" Icon="Plug" Tone="teal" />
+            <MetricCard Label="Prepared SAP Batches" Value="@_batches.Count.ToString()" Hint="Balanced Debit = Credit" Icon="FileChartColumn" Tone="emerald" />
+            <MetricCard Label="Unconsumed Inputs" Value="@_pendingInputs.Count.ToString()" Hint="Service charge / sessions / commissions" Icon="ListChecks" Tone="amber" />
+        </div>
+
+        @if (_pendingInputs.Count > 0)
+        {
+            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table class="w-full text-left text-xs">
+                    <thead>
+                        <tr>
+                            <th class="p-2">Source</th>
+                            <th class="p-2">Component</th>
+                            <th class="p-2">Job #</th>
+                            <th class="p-2">Amount</th>
+                            <th class="p-2">Idempotency Key</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var input in _pendingInputs)
+                        {
+                            <tr>
+                                <td class="p-2 font-semibold">@input.SourceModule</td>
+                                <td class="p-2 font-mono">@input.ComponentCode</td>
+                                <td class="p-2">#@input.JobId</td>
+                                <td class="p-2 font-mono">@input.CurrencyCode @input.Amount.ToString("N2")</td>
+                                <td class="p-2 font-mono text-[10px] text-slate-500">@input.IdempotencyKey</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-500">
+                No unconsumed external payroll inputs pending for Organisation #@OrganisationId.
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public int OrganisationId { get; set; } = 1;
+    [Parameter] public int? PayrollRunId { get; set; }
+
+    private IReadOnlyList<IntegrationConnectionDto> _connections = [];
+    private IReadOnlyList<PayrollIntegrationBatchDto> _batches = [];
+    private IReadOnlyList<ApprovedPayrollInputDto> _pendingInputs = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var orgId = OrganisationId > 0 ? OrganisationId : 1;
+        _connections = IntegrationHub.ListConnections(orgId);
+        _batches = await IntegrationHub.ListBatchesAsync(orgId);
+        _pendingInputs = InputLedger.ListInputs(orgId, unconsumedOnly: true);
+    }
+}

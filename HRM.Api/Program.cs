@@ -132,6 +132,7 @@ builder.Services.AddSingleton<HRM.Application.Services.MultiIndustry.IndustryExt
 builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IHospitalityWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
 builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IAcademicWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
 builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.INgoAndRetailWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
+builder.Services.AddSingleton<HRM.Api.Services.Persistence.EnterprisePlatformSqlStore>();
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {
@@ -161,6 +162,7 @@ if (runStartupBootstrap)
     _ = Task.Run(async () =>
     {
         await HRM.Services.Attendance.Reconciliation.AttendanceReconciliationSchemaBootstrapper.EnsureSchemaAsync(app.Services);
+        await HRM.Services.EnterprisePlatformSchemaBootstrapper.EnsureSchemaAsync(app.Services);
         await HRM.Helpers.OrganisationalAccessScopeResolver.EnsureSchemaAsync(app.Services);
     });
 }

@@ -23,6 +23,7 @@ public sealed class PeopleAxisSaaSController : ControllerBase
     private readonly IPaymentGateway _paymentGateway;
     private readonly ICommercialAuthProviderRegistry _authProviderRegistry;
     private readonly IUserAccessService _userAccessService;
+    private readonly HRM.Api.Services.Persistence.EnterprisePlatformSqlStore _sqlStore;
 
     public PeopleAxisSaaSController(
         IBrandingService brandingService,
@@ -32,7 +33,8 @@ public sealed class PeopleAxisSaaSController : ControllerBase
         IPlatformAdminService platformAdminService,
         IPaymentGateway paymentGateway,
         ICommercialAuthProviderRegistry authProviderRegistry,
-        IUserAccessService userAccessService)
+        IUserAccessService userAccessService,
+        HRM.Api.Services.Persistence.EnterprisePlatformSqlStore sqlStore)
     {
         _brandingService = brandingService;
         _subscriptionService = subscriptionService;
@@ -42,6 +44,7 @@ public sealed class PeopleAxisSaaSController : ControllerBase
         _paymentGateway = paymentGateway;
         _authProviderRegistry = authProviderRegistry;
         _userAccessService = userAccessService;
+        _sqlStore = sqlStore;
     }
 
     [HttpGet("branding")]
@@ -205,7 +208,9 @@ public sealed class PeopleAxisSaaSController : ControllerBase
     {
         var actor = await _userAccessService.RequireContextAsync();
         if (!actor.IsSuperAdministrator) return Forbid();
-        return Ok(await _platformAdminService.CreateManualInvoiceAsync(tenantId, amount, currencyCode, dueDays, actor.UserId, cancellationToken));
+        var inv = await _platformAdminService.CreateManualInvoiceAsync(tenantId, amount, currencyCode, dueDays, actor.UserId, cancellationToken);
+        await _sqlStore.TryPersistInvoiceAsync(inv, cancellationToken);
+        return Ok(inv);
     }
 
     [HttpPost("platform/invoices/{invoiceId:int}/mark-paid")]
