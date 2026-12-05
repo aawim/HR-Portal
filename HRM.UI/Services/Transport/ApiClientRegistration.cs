@@ -87,6 +87,16 @@ public static class ApiClientRegistration
                 provider.GetRequiredService<ILogger<BackendSession>>());
             return new HRM.UI.Services.OrganisationProvisioningApiClient(new HttpClient(handler) { BaseAddress = origins.Api });
         });
+        services.AddScoped<HRM.UI.Services.EnterpriseSettingsApiClient>(provider =>
+        {
+            var origins = provider.GetRequiredService<BackendOrigins>();
+            var handler = new CircuitBackendHandler(
+                provider.GetRequiredService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>(),
+                provider.GetRequiredService<BackendSessionStore>(), provider.GetRequiredService<IHttpClientFactory>(), origins,
+                provider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                provider.GetRequiredService<ILogger<BackendSession>>());
+            return new HRM.UI.Services.EnterpriseSettingsApiClient(new HttpClient(handler) { BaseAddress = origins.Api });
+        });
         services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentFrameworkService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
         services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentCycleService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());
         services.AddScoped<HRM.TalentManagement.Application.Abstractions.ITalentMatrixService>(p => p.GetRequiredService<HRM.UI.Services.TalentApiClient>());

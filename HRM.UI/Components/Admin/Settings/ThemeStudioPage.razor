@@ -1,0 +1,236 @@
+@page "/admin/settings/theme-studio"
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.Settings
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject EnterpriseSettingsApiClient SettingsApi
+
+<PageTitle>Theme Studio - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="PeopleAxis Theme Studio"
+                          Subtitle="Configure organisation branding, preview live desktop/tablet/mobile layouts, validate WCAG contrast, and publish versioned themes."
+                          Badge="@($"Active v{_activeTheme?.VersionNumber ?? 1}")" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-800 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200 flex items-center justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="text-xs font-semibold underline" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Left Panel: Configuration -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 text-xs">
+            <div>
+                <h2 class="text-xs font-bold uppercase text-slate-500 mb-2">1. Theme Presets (12 Accessible Presets)</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-[210px] overflow-y-auto">
+                    @foreach (var preset in _presets)
+                    {
+                        var selected = _draft.PresetCode == preset.PresetCode;
+                        <button type="button"
+                                class="text-left p-2 rounded-xl border transition-colors @(selected ? "border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/30" : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800")"
+                                @onclick="() => ApplyPreset(preset)">
+                            <div class="flex items-center gap-1.5 mb-1">
+                                <span class="w-3.5 h-3.5 rounded-full border border-black/10" style="background-color:@preset.PrimaryColor"></span>
+                                <span class="w-3.5 h-3.5 rounded-full border border-black/10" style="background-color:@preset.SidebarBackground"></span>
+                                <span class="w-3.5 h-3.5 rounded-full border border-black/10" style="background-color:@preset.AccentColor"></span>
+                            </div>
+                            <div class="font-semibold text-[11px] truncate">@preset.Name</div>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                <h2 class="text-xs font-bold uppercase text-slate-500">2. Brand Colours &amp; Identity</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <label>Primary<input type="color" @bind="_draft.PrimaryColor" class="mt-1 w-full h-8 rounded cursor-pointer" /></label>
+                    <label>Sidebar<input type="color" @bind="_draft.SidebarBackground" class="mt-1 w-full h-8 rounded cursor-pointer" /></label>
+                    <label>Accent<input type="color" @bind="_draft.AccentColor" class="mt-1 w-full h-8 rounded cursor-pointer" /></label>
+                    <label>App Background<input type="color" @bind="_draft.AppBackground" class="mt-1 w-full h-8 rounded cursor-pointer" /></label>
+                </div>
+                <label class="block">Custom Application Name (White-Label Entitled)
+                    <input type="text" placeholder="PeopleAxis" @bind="_draft.CustomAppName" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                </label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label>Default Density
+                        <select @bind="_draft.DefaultDensity" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
+                            <option value="Compact">Compact</option>
+                            <option value="Comfortable">Comfortable</option>
+                            <option value="Spacious">Spacious</option>
+                        </select>
+                    </label>
+                    <label>Default Appearance
+                        <select @bind="_draft.DefaultAppearanceMode" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
+                            <option value="Light">Light</option>
+                            <option value="Dark">Dark</option>
+                            <option value="System">System</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button type="button" class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 py-2 font-semibold" @onclick="SaveDraftAsync">Save Draft</button>
+                <button type="button" class="flex-1 rounded-xl text-white py-2 font-bold" style="background-color:@_draft.PrimaryColor" @onclick="SaveAndPublishAsync">Publish Theme</button>
+            </div>
+
+            <div class="border-t border-slate-200 dark:border-slate-800 pt-3">
+                <h2 class="text-xs font-bold uppercase text-slate-500 mb-2">Published Version History &amp; Rollback</h2>
+                <div class="space-y-1 max-h-[140px] overflow-y-auto">
+                    @foreach (var v in _versions)
+                    {
+                        <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                            <span><strong>v@v.VersionNumber</strong> • @v.PresetCode (@v.Status)</span>
+                            @if (v.Status != "Published")
+                            {
+                                <button type="button" class="text-indigo-600 dark:text-indigo-400 font-semibold underline" @onclick="() => RollbackAsync(v.VersionNumber)">Rollback</button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Live Interactive Preview -->
+        <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase text-slate-500">Live Preview (Isolated — Does not affect users until published)</h2>
+                <div class="flex gap-1 text-[11px]">
+                    @foreach (var m in new[] { "Desktop", "Tablet", "Mobile" })
+                    {
+                        <button type="button" class="px-2 py-0.5 rounded @(_previewViewport == m ? "bg-slate-900 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600")" @onclick="() => _previewViewport = m">@m</button>
+                    }
+                </div>
+            </div>
+
+            <div class="mx-auto rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden shadow-md transition-all @(_previewViewport == "Mobile" ? "max-w-[340px]" : _previewViewport == "Tablet" ? "max-w-[560px]" : "w-full")"
+                 style="background-color:@_draft.AppBackground">
+                <div class="flex min-h-[380px]">
+                    @if (_previewViewport != "Mobile")
+                    {
+                        <div class="w-40 p-3 text-white flex flex-col gap-2 shrink-0" style="background-color:@_draft.SidebarBackground">
+                            <div class="font-bold text-xs truncate">@(string.IsNullOrWhiteSpace(_draft.CustomAppName) ? "PeopleAxis" : _draft.CustomAppName)</div>
+                            <div class="px-2 py-1.5 rounded-lg text-[11px] font-semibold" style="background-color:@_draft.PrimaryColor">Dashboard</div>
+                            <div class="px-2 py-1 text-[11px] text-white/75">Employees</div>
+                            <div class="px-2 py-1 text-[11px] text-white/75">Work Planning</div>
+                            <div class="px-2 py-1 text-[11px] text-white/75">Attendance</div>
+                            <div class="px-2 py-1 text-[11px] text-white/75">Payroll</div>
+                        </div>
+                    }
+                    <div class="flex-1 p-4 space-y-3 text-slate-900">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-sm font-bold">Workforce Overview</div>
+                                <div class="text-[11px] text-slate-500">Density: @_draft.DefaultDensity • Mode: @_draft.DefaultAppearanceMode</div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white" style="background-color:@_draft.PrimaryColor">+ Add Employee</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="rounded-xl p-2.5 border border-slate-200" style="background-color:@_draft.SurfaceBackground"><div class="text-[10px] text-slate-500">Active Staff</div><div class="text-base font-bold">248</div></div>
+                            <div class="rounded-xl p-2.5 border border-slate-200" style="background-color:@_draft.SurfaceBackground"><div class="text-[10px] text-slate-500">On Shift</div><div class="text-base font-bold">192</div></div>
+                            <div class="rounded-xl p-2.5 border border-slate-200" style="background-color:@_draft.SurfaceBackground"><div class="text-[10px] text-slate-500">Approvals</div><div class="text-base font-bold" style="color:@_draft.PrimaryColor">7</div></div>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 overflow-hidden" style="background-color:@_draft.SurfaceBackground">
+                            <div class="px-3 py-2 text-[11px] font-semibold border-b border-slate-100 flex justify-between">
+                                <span>Recent Schedule Assignments</span>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] text-white" style="background-color:@_draft.AccentColor">Live</span>
+                            </div>
+                            <div class="px-3 py-2 text-[11px] flex justify-between border-b border-slate-100"><span>Aishath Mohamed</span><span class="text-emerald-700 font-semibold">Morning Shift</span></div>
+                            <div class="px-3 py-2 text-[11px] flex justify-between"><span>Hassan Ali</span><span class="text-amber-700 font-semibold">Evening Shift</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<ThemePresetDto> _presets = [];
+    private List<ThemeVersionDto> _versions = [];
+    private ThemeVersionDto? _activeTheme;
+    private ThemeVersionDto _draft = new();
+    private string _previewViewport = "Desktop";
+    private string? _statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _presets = (await SettingsApi.GetThemePresetsAsync()).ToList();
+        _activeTheme = await SettingsApi.GetActiveThemeAsync();
+        _versions = (await SettingsApi.ListThemeVersionsAsync()).ToList();
+        if (_activeTheme is not null)
+        {
+            _draft = new ThemeVersionDto
+            {
+                PresetCode = _activeTheme.PresetCode,
+                PrimaryColor = _activeTheme.PrimaryColor,
+                PrimaryHoverColor = _activeTheme.PrimaryHoverColor,
+                SecondaryColor = _activeTheme.SecondaryColor,
+                AccentColor = _activeTheme.AccentColor,
+                SidebarBackground = _activeTheme.SidebarBackground,
+                AppBackground = _activeTheme.AppBackground,
+                SurfaceBackground = _activeTheme.SurfaceBackground,
+                FontFamily = _activeTheme.FontFamily,
+                DefaultDensity = _activeTheme.DefaultDensity,
+                DefaultAppearanceMode = _activeTheme.DefaultAppearanceMode,
+                CustomAppName = _activeTheme.CustomAppName
+            };
+        }
+    }
+
+    private void ApplyPreset(ThemePresetDto p)
+    {
+        _draft.PresetCode = p.PresetCode;
+        _draft.PrimaryColor = p.PrimaryColor;
+        _draft.PrimaryHoverColor = p.PrimaryHoverColor;
+        _draft.SecondaryColor = p.SecondaryColor;
+        _draft.AccentColor = p.AccentColor;
+        _draft.SidebarBackground = p.SidebarBackground;
+        _draft.AppBackground = p.AppBackground;
+        _draft.SurfaceBackground = p.SurfaceBackground;
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        try
+        {
+            var saved = await SettingsApi.SaveThemeDraftAsync(_draft);
+            _statusMessage = $"Draft v{saved?.VersionNumber} saved (not yet live).";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Save draft failed: {ex.Message}"; }
+    }
+
+    private async Task SaveAndPublishAsync()
+    {
+        try
+        {
+            var saved = await SettingsApi.SaveThemeDraftAsync(_draft);
+            if (saved is not null)
+            {
+                var published = await SettingsApi.PublishThemeDraftAsync(saved.ThemeVersionId);
+                _statusMessage = $"Published Theme v{published?.VersionNumber} ({published?.PresetCode}, WCAG contrast {published?.PrimaryContrastRatio}:1).";
+                await LoadAsync();
+            }
+        }
+        catch (Exception ex) { _statusMessage = $"Publish blocked: {ex.Message}"; }
+    }
+
+    private async Task RollbackAsync(int versionNumber)
+    {
+        try
+        {
+            var rolled = await SettingsApi.RollbackThemeAsync(versionNumber);
+            _statusMessage = $"Rolled back to v{versionNumber} (published as new auditable v{rolled?.VersionNumber}).";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Rollback failed: {ex.Message}"; }
+    }
+}

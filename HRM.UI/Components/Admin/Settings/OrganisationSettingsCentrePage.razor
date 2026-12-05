@@ -1,0 +1,116 @@
+@page "/admin/settings/enterprise"
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.Settings
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject EnterpriseSettingsApiClient SettingsApi
+
+<PageTitle>Organisation Settings Centre - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Organisation Settings &amp; Personalisation Policies"
+                          Subtitle="Manage organisation defaults, employee personalisation enforcement policies, regional configuration, and settings audit history."
+                          Badge="Tenant Scoped" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-teal-200 bg-teal-50 dark:bg-teal-950/30 px-3 py-2 text-xs text-teal-900 dark:text-teal-200 flex justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="underline font-semibold" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Categorised Settings Navigation -->
+        <div class="lg:col-span-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1 text-xs">
+            <div class="font-bold uppercase text-[10px] text-slate-500 px-2 pb-1">Categories</div>
+            @foreach (var cat in _categories)
+            {
+                <button type="button" class="w-full text-left px-2.5 py-2 rounded-lg @(_selectedCategory == cat ? "bg-teal-50 dark:bg-teal-950/40 font-bold text-teal-800 dark:text-teal-200" : "hover:bg-slate-50 dark:hover:bg-slate-800")" @onclick="() => _selectedCategory = cat">@cat</button>
+            }
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                <a href="/admin/settings/theme-studio" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-indigo-600 dark:text-indigo-400">Open Theme Studio →</a>
+                <a href="/admin/administration" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">Users, Roles &amp; IAM →</a>
+                <a href="/admin/administration/templates" class="block px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">Template Centre →</a>
+            </div>
+        </div>
+
+        <!-- Settings & Override Policy Editor -->
+        <div class="lg:col-span-9 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            @if (_selectedCategory == "Audit History")
+            {
+                <h2 class="text-sm font-bold">Configuration Change History (@_history.Count)</h2>
+                <table class="w-full text-left">
+                    <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                        <tr><th class="py-1.5">UTC</th><th class="py-1.5">Setting</th><th class="py-1.5">New Value</th><th class="py-1.5">Reason</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach (var h in _history)
+                        {
+                            <tr>
+                                <td class="py-1.5 font-mono text-[11px]">@h.TimestampUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="py-1.5 font-semibold">@h.SettingKey</td>
+                                <td class="py-1.5">@h.NewValue</td>
+                                <td class="py-1.5 text-slate-500">@h.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <h2 class="text-sm font-bold">@_selectedCategory Settings &amp; Employee Personalisation Policy</h2>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                    @foreach (var setting in _effectiveSettings.Where(s => s.Category == _selectedCategory))
+                    {
+                        <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="font-semibold">@setting.DisplayName <span class="font-mono text-[10px] text-slate-400">(@setting.Key)</span></div>
+                                <div class="text-[11px] text-slate-500">Current effective: <strong>@setting.EffectiveValue</strong> • Scope: @setting.SourceScope</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold"
+                                        @onclick="() => ApplyPolicyAsync(setting.Key, setting.EffectiveValue, SettingOverridePolicy.UserOverridable)">
+                                    Allow User Override
+                                </button>
+                                <button type="button" class="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-teal-700 text-white font-semibold"
+                                        @onclick="() => ApplyPolicyAsync(setting.Key, setting.EffectiveValue, SettingOverridePolicy.OrganisationEnforced)">
+                                    Enforce Org Default
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private readonly string[] _categories = ["Appearance", "Navigation", "Workspace", "Regional", "Notifications", "Accessibility", "Audit History"];
+    private string _selectedCategory = "Appearance";
+    private List<EffectiveSettingDto> _effectiveSettings = [];
+    private List<SettingsChangeHistoryDto> _history = [];
+    private string? _statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _effectiveSettings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
+        _history = (await SettingsApi.GetChangeHistoryAsync(50)).ToList();
+    }
+
+    private async Task ApplyPolicyAsync(string key, string value, SettingOverridePolicy policy)
+    {
+        try
+        {
+            await SettingsApi.SetOrganisationSettingAsync(key, value, policy, $"Admin updated policy to {policy}");
+            _statusMessage = $"Updated '{key}' override policy to {policy}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Policy update failed: {ex.Message}"; }
+    }
+}

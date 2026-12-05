@@ -91,6 +91,7 @@ builder.Services.AddHrmErrorLogging("HRM.Api");
 builder.Services.Configure<HRM.Core.DTOs.SaaS.BrandingOptions>(
     builder.Configuration.GetSection(HRM.Core.DTOs.SaaS.BrandingOptions.SectionName));
 builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IThemeService, HRM.Application.Services.SaaS.ThemeService>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.Settings.IEnterpriseSettingsService, HRM.Application.Services.Settings.EnterpriseSettingsService>();
 builder.Services.AddSingleton<HRM.Application.Services.SaaS.PeopleAxisSaaSService>();
 builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IBrandingService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
 builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.ISubscriptionService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());

@@ -1,0 +1,171 @@
+@page "/online/settings"
+@page "/my/settings"
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.Settings
+@using HRM.UI.Services
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject EnterpriseSettingsApiClient SettingsApi
+
+<PageTitle>My Settings - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="My Settings &amp; Personalisation"
+                          Subtitle="Customise your appearance, density, language, accessibility, and dashboard layout within your organisation's policies."
+                          Badge="Personal Preferences" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/30 px-3 py-2 text-xs text-sky-900 dark:text-sky-200 flex justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="underline font-semibold" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Personal Preferences -->
+        <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold">Effective Preferences (Org-Scoped &amp; Global)</h2>
+            <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                @foreach (var s in _settings)
+                {
+                    <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="font-semibold flex items-center gap-1.5">
+                                <span>@s.DisplayName</span>
+                                @if (s.IsLocked)
+                                {
+                                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px]">Locked</span>
+                                }
+                                else if (!s.IsInherited)
+                                {
+                                    <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px]">Personalised</span>
+                                }
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Value: <strong>@s.EffectiveValue</strong> • Source: @s.SourceScope
+                                @if (s.IsLocked && !string.IsNullOrWhiteSpace(s.LockReason))
+                                {
+                                    <span> • @s.LockReason</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            @if (s.Key == "appearance.mode" && !s.IsLocked)
+                            {
+                                @foreach (var m in new[] { "Light", "Dark", "System" })
+                                {
+                                    <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 @(s.EffectiveValue == m ? "bg-slate-900 text-white" : "")" @onclick="() => SavePrefAsync(s.Key, m)">@m</button>
+                                }
+                            }
+                            else if (s.Key == "appearance.density" && !s.IsLocked)
+                            {
+                                @foreach (var d in new[] { "Compact", "Comfortable", "Spacious" })
+                                {
+                                    <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 @(s.EffectiveValue == d ? "bg-slate-900 text-white" : "")" @onclick="() => SavePrefAsync(s.Key, d)">@d</button>
+                                }
+                            }
+                            else if (s.Key == "regional.language" && !s.IsLocked)
+                            {
+                                <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 @(s.EffectiveValue == "en" ? "bg-slate-900 text-white" : "")" @onclick='() => SaveGlobalAsync("regional.language", "en")'>English (LTR)</button>
+                                <button type="button" class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 @(s.EffectiveValue == "dv" ? "bg-slate-900 text-white" : "")" @onclick='() => SaveGlobalAsync("regional.language", "dv")'>ދިވެހި (RTL)</button>
+                            }
+                            else if (s.Key.StartsWith("accessibility."))
+                            {
+                                var nextVal = s.EffectiveValue == "true" ? "false" : "true";
+                                <button type="button" class="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 font-semibold" @onclick="() => SaveGlobalAsync(s.Key, nextVal)">
+                                    @(s.EffectiveValue == "true" ? "Disable" : "Enable")
+                                </button>
+                            }
+                            @if (!s.IsInherited && !s.IsLocked)
+                            {
+                                <button type="button" class="text-[11px] text-slate-400 hover:text-slate-700 underline" @onclick="() => ResetPrefAsync(s.Key)">Reset</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Configurable Dashboard Layout -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold">My Dashboard Widgets</h2>
+            <p class="text-slate-500">Toggle optional widgets for your active organisation workspace. Organisation-mandated widgets remain locked on.</p>
+            <div class="space-y-1.5">
+                @foreach (var w in _widgets)
+                {
+                    var hidden = _layout?.HiddenWidgetIds.Contains(w.WidgetId) == true;
+                    <div class="flex items-center justify-between p-2 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <div>
+                            <div class="font-semibold">@w.DisplayName</div>
+                            <div class="text-[10px] text-slate-400">@w.Category @(w.IsMandatoryByDefault ? "• Mandatory" : "")</div>
+                        </div>
+                        <button type="button" disabled="@w.IsMandatoryByDefault"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold @(w.IsMandatoryByDefault ? "bg-slate-100 text-slate-400" : hidden ? "border border-slate-300" : "bg-sky-700 text-white")"
+                                @onclick="() => ToggleWidgetAsync(w.WidgetId)">
+                            @(w.IsMandatoryByDefault ? "Required" : hidden ? "Hidden" : "Visible")
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<EffectiveSettingDto> _settings = [];
+    private List<DashboardWidgetDefinitionDto> _widgets = [];
+    private UserDashboardLayoutDto? _layout;
+    private string? _statusMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _settings = (await SettingsApi.GetEffectiveSettingsAsync()).ToList();
+        _widgets = (await SettingsApi.GetWidgetsAsync()).ToList();
+        _layout = await SettingsApi.GetDashboardLayoutAsync("Employee");
+    }
+
+    private async Task SavePrefAsync(string key, string value)
+    {
+        try
+        {
+            await SettingsApi.SetUserOrganisationPreferenceAsync(key, value);
+            _statusMessage = $"Saved organisation preference '{key}' = {value}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Update blocked by policy: {ex.Message}"; }
+    }
+
+    private async Task SaveGlobalAsync(string key, string value)
+    {
+        try
+        {
+            await SettingsApi.SetUserGlobalPreferenceAsync(key, value);
+            _statusMessage = $"Saved global preference '{key}' = {value}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Update failed: {ex.Message}"; }
+    }
+
+    private async Task ResetPrefAsync(string key)
+    {
+        await SettingsApi.ResetUserOrganisationPreferenceAsync(key);
+        _statusMessage = $"Reset '{key}' to inherited organisation/platform default.";
+        await LoadAsync();
+    }
+
+    private async Task ToggleWidgetAsync(string widgetId)
+    {
+        if (_layout is null) return;
+        if (!_layout.HiddenWidgetIds.Add(widgetId)) _layout.HiddenWidgetIds.Remove(widgetId);
+        try
+        {
+            _layout = await SettingsApi.SaveDashboardLayoutAsync(_layout);
+            _statusMessage = "Dashboard layout saved for this organisation.";
+        }
+        catch (Exception ex) { _statusMessage = $"Dashboard update blocked: {ex.Message}"; }
+    }
+}
