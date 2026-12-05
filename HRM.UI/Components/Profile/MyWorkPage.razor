@@ -1,0 +1,189 @@
+@page "/online/my-work"
+@using HRM.Components.Shared
+@using HRM.UI.Services
+@using HRM.WorkManagement.Contracts
+@attribute [Authorize]
+
+@inject WorkManagementApiClient WorkApi
+
+<PageTitle>My Work &amp; Performance - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="My Work &amp; Performance Register"
+                          Subtitle="Plan what can be planned, record unplanned contributions, review automatically captured work, and track evaluation-eligible outcomes."
+                          Badge="Employee Workspace" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/30 px-3 py-2 text-xs text-sky-900 dark:text-sky-200 flex justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="underline font-semibold" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    @if (_dashboard is not null)
+    {
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <MetricCard Label="Active Objectives" Value="@_dashboard.ActiveObjectives.ToString()" Subtitle="Work plan" />
+            <MetricCard Label="Planned Work" Value="@_dashboard.PlannedCount.ToString()" Subtitle="Scheduled deliverables" />
+            <MetricCard Label="Unplanned Work" Value="@_dashboard.UnplannedCount.ToString()" Subtitle="Ad hoc &amp; urgent" />
+            <MetricCard Label="Auto-Captured" Value="@_dashboard.AutoCapturedCount.ToString()" Subtitle="Verified source events" />
+            <MetricCard Label="Pending Review" Value="@_dashboard.PendingVerificationCount.ToString()" Subtitle="Awaiting supervisor" />
+            <MetricCard Label="Approved Eligible" Value="@_dashboard.ApprovedEligibleCount.ToString()" Subtitle="Evaluation evidence" />
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Left Panel: Filters & Quick Unplanned Entry -->
+        <div class="lg:col-span-3 space-y-3 text-xs">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1">
+                <div class="font-bold uppercase text-[10px] text-slate-500 mb-1">Filter Work Register</div>
+                @foreach (var f in new[] { "All", "Planned", "Unplanned", "AutoCaptured" })
+                {
+                    <button type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg @(_filter == f ? "bg-sky-50 dark:bg-sky-950/40 font-bold text-sky-800 dark:text-sky-200" : "hover:bg-slate-50 dark:hover:bg-slate-800")" @onclick="() => _filter = f">@f</button>
+                }
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                <div class="font-bold">Record Unplanned Work</div>
+                <input type="text" placeholder="Contribution title..." @bind="_unplannedTitle" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                <textarea rows="2" placeholder="Outcome &amp; context..." @bind="_unplannedDesc" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5"></textarea>
+                <button type="button" class="w-full app-button app-button-primary py-1.5 rounded-lg text-white font-semibold" @onclick="SubmitUnplannedAsync">Submit for Verification</button>
+            </div>
+        </div>
+
+        <!-- Centre Panel: Work Register -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase text-slate-500">Work Register (@FilteredItems.Count())</h2>
+                <button type="button" class="text-[11px] font-semibold text-sky-700 underline" @onclick="GenerateStarterPlanAsync">+ Generate Draft Work Plan</button>
+            </div>
+            @if (!FilteredItems.Any())
+            {
+                <p class="text-xs text-slate-500 py-6 text-center">No work items recorded yet. Record an unplanned contribution or generate a work plan to begin.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[460px] overflow-y-auto">
+                    @foreach (var item in FilteredItems)
+                    {
+                        <button type="button"
+                                class="w-full text-left p-2.5 rounded-xl transition-colors @(_selected?.WorkItemId == item.WorkItemId ? "bg-sky-50/70 dark:bg-sky-950/30" : "hover:bg-slate-50 dark:hover:bg-slate-800/40")"
+                                @onclick="() => _selected = item">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold truncate">@item.Title</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">@item.Status</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 mt-1 text-[10px] text-slate-500">
+                                <span>@item.PlanningClassification</span> •
+                                <span>@item.SourceType</span> •
+                                <span>Qty: @item.Quantity @item.Unit</span>
+                            </div>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Right Panel: Details & Attribution Dispute -->
+        <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            @if (_selected is null)
+            {
+                <p class="text-slate-500">Select a work item to inspect source evidence, contributors, and approval status.</p>
+            }
+            else
+            {
+                <div>
+                    <h3 class="text-sm font-bold">@_selected.Title</h3>
+                    <p class="text-slate-500 mt-1">@_selected.Description</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
+                    <div>Nature: <strong>@_selected.WorkNature</strong></div>
+                    <div>Source: <strong>@_selected.SourceType</strong></div>
+                    <div>Confidentiality: <strong>@_selected.Confidentiality</strong></div>
+                    <div>Eval Eligible: <strong>@(_selected.IsEvaluationEligible ? "Yes" : "Pending")</strong></div>
+                </div>
+                @if (_selected.SourceFactsReadOnly)
+                {
+                    <div class="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 rounded-lg">
+                        System-captured source facts are read-only. Use attribution dispute below if correction is required.
+                    </div>
+                }
+                <div class="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <input type="text" placeholder="Dispute or correction reason..." @bind="_disputeReason" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+                    <button type="button" class="w-full rounded-lg border border-rose-300 text-rose-700 py-1.5 font-semibold" @onclick="DisputeSelectedAsync">Report Attribution Correction</button>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private string _filter = "All";
+    private string? _statusMessage;
+    private EmployeeWorkDashboardDto? _dashboard;
+    private List<WorkItemDto> _items = [];
+    private WorkItemDto? _selected;
+    private string _unplannedTitle = string.Empty;
+    private string _unplannedDesc = string.Empty;
+    private string _disputeReason = string.Empty;
+
+    private IEnumerable<WorkItemDto> FilteredItems => _filter switch
+    {
+        "Planned" => _items.Where(i => i.PlanningClassification == PlanningClassification.Planned),
+        "Unplanned" => _items.Where(i => i.PlanningClassification == PlanningClassification.Unplanned),
+        "AutoCaptured" => _items.Where(i => i.SourceType == WorkSourceType.AutomaticallyCaptured),
+        _ => _items
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _dashboard = await WorkApi.GetEmployeeDashboardAsync();
+            _items = (await WorkApi.ListWorkItemsAsync(ownOnly: true)).ToList();
+            if (_selected is null && _items.Count > 0) _selected = _items[0];
+        }
+        catch (Exception ex) { _statusMessage = $"Unable to load My Work (ensure HRM.Api is restarted): {ex.Message}"; }
+    }
+
+    private async Task SubmitUnplannedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_unplannedTitle)) return;
+        try
+        {
+            var created = await WorkApi.RecordUnplannedWorkAsync(new WorkItemDto { Title = _unplannedTitle.Trim(), Description = _unplannedDesc.Trim(), WorkNature = WorkNature.Operational });
+            _unplannedTitle = string.Empty;
+            _unplannedDesc = string.Empty;
+            _statusMessage = $"Recorded unplanned contribution '{created?.Title}' and submitted for supervisor verification.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Submit failed: {ex.Message}"; }
+    }
+
+    private async Task GenerateStarterPlanAsync()
+    {
+        try
+        {
+            var plan = await WorkApi.GenerateWorkPlanAsync("TPL_HR");
+            _statusMessage = $"Generated draft Work Plan #{plan?.WorkPlanId} ({plan?.Objectives.Count} starter objectives).";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Could not generate plan: {ex.Message}"; }
+    }
+
+    private async Task DisputeSelectedAsync()
+    {
+        if (_selected is null || string.IsNullOrWhiteSpace(_disputeReason)) return;
+        try
+        {
+            await WorkApi.DisputeWorkItemAsync(_selected.WorkItemId, _disputeReason.Trim());
+            _disputeReason = string.Empty;
+            _statusMessage = "Attribution dispute recorded for supervisor review.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Dispute failed: {ex.Message}"; }
+    }
+}

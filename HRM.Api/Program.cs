@@ -136,6 +136,7 @@ builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.INgoAndRe
 builder.Services.AddSingleton<HRM.Api.Services.Persistence.EnterprisePlatformSqlStore>();
 HRM.IdentityAccess.DependencyInjection.IdentityAccessServiceCollectionExtensions.AddPeopleAxisIdentityAccess(builder.Services);
 HRM.OrganisationProvisioning.DependencyInjection.ProvisioningServiceCollectionExtensions.AddPeopleAxisOrganisationProvisioning(builder.Services);
+HRM.WorkManagement.Infrastructure.WorkManagementServiceCollectionExtensions.AddPeopleAxisWorkManagement(builder.Services);
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {

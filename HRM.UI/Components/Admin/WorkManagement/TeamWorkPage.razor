@@ -1,0 +1,135 @@
+@page "/admin/work-management/team"
+@using HRM.Components.Shared
+@using HRM.UI.Services
+@using HRM.WorkManagement.Contracts
+@attribute [Authorize]
+
+@inject WorkManagementApiClient WorkApi
+
+<PageTitle>Team Work &amp; Batch Approvals - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Team Work &amp; Batch Verification"
+                          Subtitle="Assign planned deliverables, review automatically captured team contributions, and batch-approve verified outcomes."
+                          Badge="Supervisor Workspace" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-teal-200 bg-teal-50 dark:bg-teal-950/30 px-3 py-2 text-xs text-teal-900 dark:text-teal-200 flex justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="underline font-semibold" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    @if (_dashboard is not null)
+    {
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <MetricCard Label="Total Items" Value="@_dashboard.TotalWorkItems.ToString()" Subtitle="Organisation scope" />
+            <MetricCard Label="Pending Approval" Value="@_dashboard.PendingApprovalCount.ToString()" Subtitle="Batch eligible" />
+            <MetricCard Label="Planned" Value="@_dashboard.PlannedCount.ToString()" Subtitle="Work plan items" />
+            <MetricCard Label="Unplanned" Value="@_dashboard.UnplannedCount.ToString()" Subtitle="Operational &amp; ad hoc" />
+            <MetricCard Label="Auto-Captured" Value="@_dashboard.AutoCapturedCount.ToString()" Subtitle="Source verified" />
+            <MetricCard Label="Disputed" Value="@_dashboard.DisputedCount.ToString()" Subtitle="Needs review" />
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Batch Approval Queue -->
+        <div class="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold">Batch Verification Queue</h2>
+                <button type="button" class="app-button app-button-primary px-3 py-1.5 rounded-lg text-white font-semibold" disabled="@(_selectedIds.Count == 0)" @onclick="BatchApproveSelectedAsync">
+                    Batch Approve Selected (@_selectedIds.Count)
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                        <tr><th class="py-1.5 w-8"></th><th class="py-1.5">Employee</th><th class="py-1.5">Contribution</th><th class="py-1.5">Source</th><th class="py-1.5">Qty</th><th class="py-1.5">Status</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach (var item in _items)
+                        {
+                            var isChecked = _selectedIds.Contains(item.WorkItemId);
+                            <tr>
+                                <td class="py-1.5">
+                                    @if (item.Status is WorkItemStatus.PendingApproval or WorkItemStatus.SubmittedForVerification)
+                                    {
+                                        <input type="checkbox" checked="@isChecked" @onchange="() => ToggleSelect(item.WorkItemId)" />
+                                    }
+                                </td>
+                                <td class="py-1.5 font-semibold">@item.EmployeeName</td>
+                                <td class="py-1.5">@item.Title</td>
+                                <td class="py-1.5 text-slate-500">@item.SourceType</td>
+                                <td class="py-1.5">@item.Quantity @item.Unit</td>
+                                <td class="py-1.5"><span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">@item.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Assign Planned Work -->
+        <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs h-fit">
+            <h2 class="text-sm font-bold">Assign Planned Deliverable</h2>
+            <input type="number" placeholder="Target Employee ID" @bind="_assignEmpId" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+            <input type="text" placeholder="Deliverable title" @bind="_assignTitle" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5" />
+            <textarea rows="2" placeholder="Expected outcome..." @bind="_assignDesc" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-1.5"></textarea>
+            <button type="button" class="w-full app-button app-button-primary py-2 rounded-lg text-white font-semibold" @onclick="AssignPlannedAsync">Assign Planned Work</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    private TeamWorkDashboardDto? _dashboard;
+    private List<WorkItemDto> _items = [];
+    private HashSet<long> _selectedIds = [];
+    private string? _statusMessage;
+    private long _assignEmpId = 101;
+    private string _assignTitle = string.Empty;
+    private string _assignDesc = string.Empty;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _dashboard = await WorkApi.GetTeamDashboardAsync();
+            _items = (await WorkApi.ListWorkItemsAsync(ownOnly: false)).ToList();
+        }
+        catch (Exception ex) { _statusMessage = $"Unable to load Team Work (ensure HRM.Api is restarted): {ex.Message}"; }
+    }
+
+    private void ToggleSelect(long id)
+    {
+        if (!_selectedIds.Add(id)) _selectedIds.Remove(id);
+    }
+
+    private async Task BatchApproveSelectedAsync()
+    {
+        try
+        {
+            var approved = await WorkApi.BatchApproveAsync(_selectedIds.ToList());
+            _selectedIds.Clear();
+            _statusMessage = $"Batch-approved {approved.Count} work contribution(s) as evaluation-eligible.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Batch approval blocked: {ex.Message}"; }
+    }
+
+    private async Task AssignPlannedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_assignTitle)) return;
+        try
+        {
+            await WorkApi.CreatePlannedWorkAsync(new WorkItemDto { EmployeeId = _assignEmpId, EmployeeName = $"Employee #{_assignEmpId}", Title = _assignTitle.Trim(), Description = _assignDesc.Trim(), SourceType = WorkSourceType.SupervisorAssigned, Status = WorkItemStatus.Assigned });
+            _assignTitle = string.Empty;
+            _assignDesc = string.Empty;
+            _statusMessage = "Planned work deliverable assigned.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _statusMessage = $"Assignment failed: {ex.Message}"; }
+    }
+}

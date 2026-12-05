@@ -1,0 +1,143 @@
+@page "/admin/work-management/admin"
+@using HRM.Components.Shared
+@using HRM.UI.Services
+@using HRM.WorkManagement.Contracts
+@attribute [Authorize]
+
+@inject WorkManagementApiClient WorkApi
+
+<PageTitle>Work Management Administration - PeopleAxis</PageTitle>
+
+<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    <PeopleAxisPageHeader Title="Work &amp; Performance Administration"
+                          Subtitle="Configure operating mode (Essential / Professional / Enterprise), automatic work capture rules, live rule simulator, and evaluation frameworks."
+                          Badge="@(_settings?.OperatingMode.ToString() ?? "Professional")" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="rounded-xl border border-teal-200 bg-teal-50 dark:bg-teal-950/30 px-3 py-2 text-xs text-teal-900 dark:text-teal-200 flex justify-between">
+            <span>@_statusMessage</span>
+            <button type="button" class="underline font-semibold" @onclick="() => _statusMessage = null">Dismiss</button>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs">
+        <!-- Operating Mode & Capture Rules -->
+        <div class="lg:col-span-7 space-y-3">
+            @if (_settings is not null)
+            {
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                    <h2 class="text-sm font-bold">Operating Mode &amp; Governance</h2>
+                    <div class="grid grid-cols-3 gap-2">
+                        @foreach (var mode in Enum.GetValues<WorkOperatingMode>())
+                        {
+                            <button type="button" class="p-2.5 rounded-xl border text-left @(_settings.OperatingMode == mode ? "border-teal-600 bg-teal-50/50 dark:bg-teal-950/30 font-bold" : "border-slate-200 dark:border-slate-800")"
+                                    @onclick="() => _settings.OperatingMode = mode">
+                                @mode Mode
+                            </button>
+                        }
+                    </div>
+                    <label class="flex items-center gap-2"><input type="checkbox" @bind="_settings.EnableAutomaticCapture" /> Enable Automatic Semantic Work Capture Engine</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" @bind="_settings.ReverseSourceInvalidatesCredit" /> Automatically invalidate work credit when source transaction is reversed</label>
+                    <button type="button" class="app-button app-button-primary px-4 py-1.5 rounded-lg text-white font-semibold" @onclick="SaveSettingsAsync">Save Settings</button>
+                </div>
+            }
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+                <h2 class="text-sm font-bold">Configured Work Capture Rules (@_rules.Count)</h2>
+                <table class="w-full text-left">
+                    <thead class="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                        <tr><th class="py-1.5">Rule</th><th class="py-1.5">Event</th><th class="py-1.5">Granularity</th><th class="py-1.5">Self-Service</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        @foreach (var r in _rules)
+                        {
+                            <tr>
+                                <td class="py-1.5 font-semibold">@r.RuleName</td>
+                                <td class="py-1.5 font-mono text-[11px]">@r.EventType</td>
+                                <td class="py-1.5">@r.Granularity</td>
+                                <td class="py-1.5">@(r.ExcludeSelfService ? "Excluded" : "Allowed")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Live Rule Simulator & Frameworks -->
+        <div class="lg:col-span-5 space-y-3">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+                <h2 class="text-sm font-bold">Work Capture Rule Simulator</h2>
+                <select @bind="_simEventType" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5">
+                    <option value="LeaveRequest.Approved">LeaveRequest.Approved (Supervisor approves staff leave)</option>
+                    <option value="HelpDeskTicket.Resolved">HelpDeskTicket.Resolved (Officer resolves ticket)</option>
+                    <option value="Attendance.ClockIn">Attendance.ClockIn (Excluded self-service)</option>
+                    <option value="ClinicalDuty.Completed">ClinicalDuty.Completed (Healthcare PHI redacted)</option>
+                </select>
+                <label class="flex items-center gap-2"><input type="checkbox" @bind="_simSelfService" /> Simulate Actor == Subject (Own Self-Service Request)</label>
+                <button type="button" class="w-full rounded-lg bg-slate-900 dark:bg-teal-700 text-white py-1.5 font-semibold" @onclick="RunSimulationAsync">Simulate Capture Event</button>
+                @if (_simResult is not null)
+                {
+                    <div class="rounded-xl p-2.5 border @(_simResult.Matched ? "border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20" : "border-amber-300 bg-amber-50/50 dark:bg-amber-950/20")">
+                        <div class="font-bold">@(_simResult.Matched ? $"MATCHED: {_simResult.MatchedRuleName}" : "EXCLUDED / NO MATCH")</div>
+                        <div class="text-[11px] mt-0.5">@_simResult.Explanation</div>
+                    </div>
+                }
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+                <h2 class="text-sm font-bold">Evaluation Frameworks (@_frameworks.Count)</h2>
+                @foreach (var fw in _frameworks)
+                {
+                    <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <div class="font-semibold">@fw.FrameworkName <span class="text-[10px] text-slate-400">v@fw.VersionNumber</span></div>
+                        <div class="text-[11px] text-slate-500">@string.Join(" • ", fw.Criteria.Select(c => $"{c.Name} ({c.WeightPercent}%)"))</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private WorkOrganisationSettingsDto? _settings;
+    private List<WorkCaptureRuleDto> _rules = [];
+    private List<EvaluationFrameworkDto> _frameworks = [];
+    private string _simEventType = "LeaveRequest.Approved";
+    private bool _simSelfService;
+    private CaptureRuleSimulationResultDto? _simResult;
+    private string? _statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _settings = await WorkApi.GetSettingsAsync();
+            _rules = (await WorkApi.ListCaptureRulesAsync()).ToList();
+            _frameworks = (await WorkApi.ListFrameworksAsync()).ToList();
+        }
+        catch (Exception ex) { _statusMessage = $"Unable to load Work Management Admin (ensure HRM.Api is restarted): {ex.Message}"; }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_settings is null) return;
+        _settings = await WorkApi.SaveSettingsAsync(_settings);
+        _statusMessage = $"Work Management operating mode saved ({_settings?.OperatingMode}).";
+    }
+
+    private async Task RunSimulationAsync()
+    {
+        _simResult = await WorkApi.SimulateCaptureRuleAsync(new WorkCaptureEventDto
+        {
+            EventType = _simEventType,
+            SourceModule = "Simulation",
+            SourceRecordId = "SIM-001",
+            ActorEmployeeId = 100,
+            SubjectEmployeeId = _simSelfService ? 100 : 200,
+            IsSelfServiceAction = _simSelfService,
+            ContainsClinicalOrPatientData = _simEventType == "ClinicalDuty.Completed",
+            Summary = "Simulated business event"
+        });
+    }
+}

@@ -127,6 +127,15 @@ public static class MasterPermissionCatalogue
             new() { PermissionCode = "organisation.provisioning.execute", PermissionName = "Execute Organisation Provisioning", ModuleCode = "Template Centre", ResourceCode = "Provisioning", ActionCode = "Execute", RiskLevel = PermissionRiskLevel.High, DependsOnCodes = ["organisation.packs.adopt"] },
             new() { PermissionCode = "workplanning.assignment_policies.view", PermissionName = "View Default Assignment Policies", ModuleCode = "Work Planning", ResourceCode = "AssignmentPolicies", ActionCode = "View", RiskLevel = PermissionRiskLevel.Low },
             new() { PermissionCode = "workplanning.assignment_policies.manage", PermissionName = "Create, Simulate & Apply Assignment Policies", ModuleCode = "Work Planning", ResourceCode = "AssignmentPolicies", ActionCode = "Edit", RiskLevel = PermissionRiskLevel.High, DependsOnCodes = ["workplanning.assignment_policies.view"] },
+
+            // Work & Performance Management
+            new() { PermissionCode = "workmanagement.access", PermissionName = "Access Work Management", ModuleCode = "Work & Performance", ResourceCode = "WorkManagement", ActionCode = "View", RiskLevel = PermissionRiskLevel.Low },
+            new() { PermissionCode = "workplans.manage_own", PermissionName = "Manage Own Work Plan", ModuleCode = "Work & Performance", ResourceCode = "WorkPlans", ActionCode = "Edit", RiskLevel = PermissionRiskLevel.Low },
+            new() { PermissionCode = "workplans.approve", PermissionName = "Approve Team Work Plans", ModuleCode = "Work & Performance", ResourceCode = "WorkPlans", ActionCode = "Approve", RiskLevel = PermissionRiskLevel.Medium },
+            new() { PermissionCode = "workitems.assign", PermissionName = "Assign Team Work Items", ModuleCode = "Work & Performance", ResourceCode = "WorkItems", ActionCode = "Create", RiskLevel = PermissionRiskLevel.Medium },
+            new() { PermissionCode = "workverification.batch_approve", PermissionName = "Verify & Batch-Approve Work Contributions", ModuleCode = "Work & Performance", ResourceCode = "Verification", ActionCode = "Approve", RiskLevel = PermissionRiskLevel.High },
+            new() { PermissionCode = "workcapture.rules.manage", PermissionName = "Configure & Simulate Work Capture Rules", ModuleCode = "Work & Performance", ResourceCode = "CaptureRules", ActionCode = "Edit", RiskLevel = PermissionRiskLevel.High },
+            new() { PermissionCode = "workevaluation.close", PermissionName = "Close Evaluation Period & Freeze Snapshot", ModuleCode = "Work & Performance", ResourceCode = "Evaluations", ActionCode = "Approve", RiskLevel = PermissionRiskLevel.Critical, RequiresMfa = true },
         ];
     }
 
