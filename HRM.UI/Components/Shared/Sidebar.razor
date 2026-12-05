@@ -54,7 +54,7 @@
                                 <NavItem Compact="collapsed" Href="/superadmin/overview" Icon="LayoutDashboard" Text="Overview" />
                                 <NavItem Compact="collapsed" Href="/superadmin/tenants" Icon="corporate_fare" Text="Tenants & SaaS" />
                                 <NavItem Compact="collapsed" Href="/superadmin/subscriptions" Icon="CreditCard" Text="Plans & Billing" />
-                                <NavItem Compact="collapsed" Href="/superadmin/organisations" Icon="Network" Text="Organisation Onboarding" />
+                                <NavItem Compact="collapsed" Href="/superadmin/organisations" Icon="Network" Text="Manage Organisations" />
                                 <NavItem Compact="collapsed" Href="/superadmin/onboarding" Icon="Sparkles" Text="Tenant Onboarding" />
                                 <NavItem Compact="collapsed" Href="/superadmin/permissions" Icon="bi-key" Text="Organisation Permissions" />
                             </text>, isFirst: true)
@@ -73,6 +73,7 @@
                                 <NavItem Compact="collapsed" Href="/superadmin/positions" Icon="bi-diagram-3" Text="Pay Frameworks" />
                                 <NavItem Compact="collapsed" Href="/superadmin/number-formats" Icon="bi-hash" Text="Number Formats" />
                                 <NavItem Compact="collapsed" Href="/superadmin/helpdesk" Icon="bi-headset" Text="Helpdesk Support" />
+                                <NavItem Compact="collapsed" Href="/superadmin/help" Icon="bi-question-circle" Text="Help" />
                             </text>)
                         }
                         else if (IsDeveloperPortal && (CanAccessDeveloperPortal || isDeveloper))
@@ -97,6 +98,7 @@
                                 <NavItem Compact="collapsed" Href="/developer/edge-agents" Icon="bi-pc-display" Text="Client Agents" />
                                 <NavItem Compact="collapsed" Href="/developer/bot-resources" Icon="bi-robot" Text="Bot Resources" />
                                 <NavItem Compact="collapsed" Href="/developer/diagnostics" Icon="cog" Text="System & Diagnostics" />
+                                <NavItem Compact="collapsed" Href="/developer/help" Icon="bi-question-circle" Text="Help" />
                             </text>)
                         }
                         else if (IsAdminPortal && CanAccessAdminPortal)
@@ -227,6 +229,7 @@
                                 {
                                     <NavItem Compact="collapsed" Href="/admin/helpdesk" Icon="bi-headset" Text="Helpdesk" />
                                 }
+                                <NavItem Compact="collapsed" Href="/admin/help" Icon="bi-question-circle" Text="Help" />
                             </text>)
 
                             @if (canViewSettings)
@@ -234,7 +237,6 @@
                                 @SectionGroup("admin-settings", "Administration", @<text>
                                     <NavItem Compact="collapsed" Href="/admin/administration" Icon="ShieldCheck" Text="Organisation IAM" />
                                     <NavItem Compact="collapsed" Href="/admin/administration/templates" Icon="Layers" Text="Template Centre" />
-                                    <NavItem Compact="collapsed" Href="/admin/onboarding/wizard" Icon="Sparkles" Text="Onboarding Wizard" />
                                     <NavItem Compact="collapsed" Href="/admin/settings/enterprise" Icon="Sliders" Text="Enterprise Settings" />
                                     <NavItem Compact="collapsed" Href="/admin/settings/theme-studio" Icon="Palette" Text="Theme Studio" />
                                     <NavItem Compact="collapsed" Href="/admin/work-management/team" Icon="CheckSquare" Text="Team Work &amp; Approvals" />
@@ -262,6 +264,7 @@
                                 {
                                     <NavItem Compact="collapsed" Href="/online/support-center" Icon="bi-life-preserver" Text="Support Center" />
                                 }
+                                <NavItem Compact="collapsed" Href="/online/help" Icon="bi-question-circle" Text="Help" />
                             </text>, isFirst: true)
 
                             @SectionGroup("emp-time", "Time & Leave", @<text>

@@ -36,6 +36,21 @@ public sealed class ProvisioningDataStore
     public long NextJobId() => Interlocked.Increment(ref _nextJobId);
     public long NextJobItemId() => Interlocked.Increment(ref _nextJobItemId);
 
+    public void AdvanceRestoredSequences(long templateId, long rotationId, long policyId, long jobId, long jobItemId)
+    {
+        Advance(ref _nextLocalTemplateId, templateId);
+        Advance(ref _nextRotationId, rotationId);
+        Advance(ref _nextPolicyId, policyId);
+        Advance(ref _nextJobId, jobId);
+        Advance(ref _nextJobItemId, jobItemId);
+    }
+    private static void Advance(ref long sequence, long value)
+    {
+        long current;
+        do { current = Interlocked.Read(ref sequence); if (current >= value) return; }
+        while (Interlocked.CompareExchange(ref sequence, value, current) != current);
+    }
+
     public ProvisioningDataStore()
     {
         foreach (var ind in ProvisioningSeedCatalogue.BuildIndustries())

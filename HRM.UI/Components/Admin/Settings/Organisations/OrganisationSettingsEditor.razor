@@ -43,7 +43,13 @@
                 <section class="min-w-0 w-full flex flex-col gap-2 @(ShowRightOrganisationList ? (HasDetailView ? "lg:col-span-5" : "lg:col-span-8") : "col-span-full lg:col-span-12")">
                     @if (model.Id == 0)
                     {
-                        <!-- New Organisation Onboarding Form (generous p-4 padding) -->
+                        @if (!AllowCreate)
+                        {
+                            <p class="text-xs text-slate-500">Select an existing organisation to edit its information.</p>
+                        }
+                        else
+                        {
+                        <!-- New tenant form (generous p-4 padding) -->
                         <div class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
                             <div class="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-4 py-3">
                                 <div class="flex items-center gap-2.5">
@@ -52,7 +58,7 @@
                                         <OrganisationIcon />
                                     </div>
                                     <div>
-                                        <h2 class="text-xs font-bold text-slate-900 dark:text-slate-100">Onboard New Organisation</h2>
+                                        <h2 class="text-xs font-bold text-slate-900 dark:text-slate-100">Tenant Onboarding</h2>
                                         <p class="text-[11px] text-slate-500 dark:text-slate-400">Save the organisation details below, or select an existing organisation from the list on the right to manage it.</p>
                                     </div>
                                 </div>
@@ -71,6 +77,7 @@
                                 <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="NewOrganisation">Reset</button>
                             </div>
                         </div>
+                        }
                     }
                     else if (activeSection == "Manage")
                     {
@@ -91,7 +98,7 @@
                                     </div>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    @if (IsSuperAdminContext)
+                                    @if (IsSuperAdminContext && AllowCreate)
                                     {
                                         <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => NewOrganisation(true)">
                                             <AppIcon Name="add" Class="text-xs" />
@@ -1056,6 +1063,7 @@
     [Parameter] public int? InitialOrganisationId { get; set; }
     [Parameter] public string? InitialSection { get; set; }
     [Parameter] public bool HideHeader { get; set; }
+    [Parameter] public bool AllowCreate { get; set; }
     private bool IsSuperAdminContext => new Uri(Navigation.Uri).AbsolutePath.StartsWith("/superadmin", StringComparison.OrdinalIgnoreCase);
     private bool ShowRightOrganisationList => IsSuperAdminContext || (activeSection != "Structure" && activeSection != "Manage" && activeSection != "Contact" && activeSection != "Groups" && activeSection != "Locations" && activeSection != "Address" && activeSection != "Schedules");
     private void ChangeSection(string name) { activeSection = name; ResetForms(); NavigateSection(); }
@@ -1105,7 +1113,8 @@
                 return;
             }
 
-            NewOrganisation(false);
+            if (!AllowCreate && data.Organisations.Count > 0) await SelectAsync(data.Organisations.First(), false);
+            else NewOrganisation(false);
         }
         catch (Exception ex) { Fail(ex); }
         finally { loading = false; }

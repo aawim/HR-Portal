@@ -154,6 +154,10 @@ builder.Services.AddHrmRateLimiting(builder.Configuration);
 builder.Services.AddHrmHealthChecks(mainConnection, auditLogsConnection, activityLogsConnection);
 
 var app = builder.Build();
+await HRM.Services.TenantOnboardingPackSnapshots.RestoreAsync(
+    app.Services.GetRequiredService<IDbContextFactory<HrmTeContext>>(),
+    app.Services.GetRequiredService<HRM.OrganisationProvisioning.Provisioning.ProvisioningDataStore>(),
+    0, CancellationToken.None);
 var runStartupBootstrap = builder.Configuration.GetValue<bool?>("Database:RunStartupSchemaBootstrap")
                           ?? app.Environment.IsDevelopment();
 if (runStartupBootstrap || app.Environment.IsDevelopment())

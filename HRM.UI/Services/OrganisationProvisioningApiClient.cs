@@ -9,6 +9,26 @@ namespace HRM.UI.Services;
 /// </summary>
 public sealed class OrganisationProvisioningApiClient(HttpClient http)
 {
+    public async Task<List<HRM.DTOs.Organisation.TenantOnboardingFlowDto>> ListTenantDraftsAsync() => await http.GetFromJsonAsync<List<HRM.DTOs.Organisation.TenantOnboardingFlowDto>>("api/v1/tenant-onboarding") ?? [];
+    public async Task<HRM.DTOs.Organisation.TenantOnboardingOptionsDto> GetTenantOptionsAsync() => await http.GetFromJsonAsync<HRM.DTOs.Organisation.TenantOnboardingOptionsDto>("api/v1/tenant-onboarding/options") ?? new();
+    public async Task<HRM.DTOs.Organisation.TenantOnboardingFlowDto> SaveTenantDraftAsync(HRM.DTOs.Organisation.TenantOnboardingFlowDto input)
+    {
+        using var response = await http.PutAsJsonAsync("api/v1/tenant-onboarding", input);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<HRM.DTOs.Organisation.TenantOnboardingFlowDto>())!;
+    }
+    public async Task<HRM.DTOs.Organisation.TenantOnboardingFlowDto> ActivateTenantAsync(Guid id)
+    {
+        using var response = await http.PostAsync($"api/v1/tenant-onboarding/{id}/activate", null);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<HRM.DTOs.Organisation.TenantOnboardingFlowDto>())!;
+    }
+    public async Task<HRM.DTOs.Organisation.TenantSetupStatusDto> GetTenantSetupAsync() => (await http.GetFromJsonAsync<HRM.DTOs.Organisation.TenantSetupStatusDto>("api/v1/tenant-onboarding/my-setup"))!;
+    public async Task ReviewTenantSetupAsync(string step)
+    {
+        using var response = await http.PostAsync($"api/v1/tenant-onboarding/my-setup/{step}", null);
+        response.EnsureSuccessStatusCode();
+    }
     public Task<PlatformProvisioningDashboardDto?> GetPlatformDashboardAsync(CancellationToken ct = default)
         => http.GetFromJsonAsync<PlatformProvisioningDashboardDto>("api/provisioning/platform/dashboard", ct);
 

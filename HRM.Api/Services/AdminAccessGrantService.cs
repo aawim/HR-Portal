@@ -69,6 +69,7 @@ public sealed class AdminAccessGrantService(IDbContextFactory<HrmTeContext> fact
         await using var db = await factory.CreateDbContextAsync();
         var manage = await Manager(actor);
         var data = new AdminAccessGrantData { IsSuperAdmin = actor.IsSuperAdministrator, CanManage = manage, OrganisationId = org };
+        data.CanDirectGrantAdmin = manage && await db.Set<TenantOnboardingFlow>().AnyAsync(x => x.OrganisationId == org && x.Status == "Activated");
         var inactiveStateIds = await HRM.Helpers.ActiveOrganisationFilter.InactiveEntityStateIdsAsync(db);
         data.Organisations = await HRM.Helpers.ActiveOrganisationFilter.ActiveOrganisations(db, inactiveStateIds)
             .Where(o => actor.IsSuperAdministrator || o.BusinessEntityID == org)
@@ -143,8 +144,10 @@ public sealed class AdminAccessGrantService(IDbContextFactory<HrmTeContext> fact
         if (await db.UserGroups.CountAsync(g => groups.Contains(g.UserGroupId) && g.UserOrganisationId == target.UserOrganisationId) != groups.Length ||
             await db.Roles.CountAsync(p => permissions.Contains(p.RoleID)) != permissions.Length)
             throw new InvalidOperationException("Select valid User Groups from this organisation and valid permissions.");
-        var hasAdmin = await db.Roles.AnyAsync(p => p.ContextId == 1 && permissions.Contains(p.RoleID) && allowed.Contains(p.RoleID)) ||
-            await db.UserGroupRoles.AnyAsync(g => groups.Contains(g.UserGroupId) && g.IsActive && g.Role.ContextId == 1 && allowed.Contains(g.RoleId));
+        var adminContexts = await db.Contexts.Where(x => x.Name == "Admin" || x.ContextKey == "ADMIN").Select(x => x.ContextId).ToListAsync();
+        if (adminContexts.Count == 0) adminContexts.Add(1);
+        var hasAdmin = await db.Roles.AnyAsync(p => adminContexts.Contains(p.ContextId) && permissions.Contains(p.RoleID) && allowed.Contains(p.RoleID)) ||
+            await db.UserGroupRoles.AnyAsync(g => groups.Contains(g.UserGroupId) && g.IsActive && adminContexts.Contains(g.Role.ContextId) && allowed.Contains(g.RoleId));
         if (!hasAdmin) throw new InvalidOperationException("Select at least one Admin-context permission or User Group containing one.");
     }
     private static async Task ValidateSuperGrant(HrmTeContext db, int[] groups, int[] permissions, bool super)
@@ -175,6 +178,21 @@ public sealed class AdminAccessGrantService(IDbContextFactory<HrmTeContext> fact
                 db.JobPositions.Any(p => p.JobId == j.JobId && p.JobPositionStateId == 4 && p.FromDate.Date <= today &&
                     (!p.ToDate.HasValue || p.ToDate.Value.Date > today))).OrderByDescending(j => j.JoinedDate).FirstOrDefaultAsync()
                 ?? throw new InvalidOperationException("The account needs active approved employment to resolve the Job Type approval flow.");
+            if (await db.Set<TenantOnboardingFlow>().AnyAsync(x => x.OrganisationId == org && x.Status == "Activated"))
+            {
+                var directAudit = await logs.CreateAsync(db, SharedConfig.OperationLogActionTypes.USER_ROLE_UPDATE,
+                    $"Tenant administrator {actor.UserId} granted Admin Portal access to user {target.UserId} in organisation {org}: {reason.Trim()}");
+                await UserAccessAssignmentWriter.ApplyAsync(db, target, groups, permissions, directAudit.OperationLogId);
+                target.AdminPortalAccessEnabled = true;
+                target.AdminPortalAccessOrganisationId = target.UserOrganisationId;
+                target.LastUpdatedByUserId = actor.UserId;
+                target.LastUpdatedDate = DateTime.Now;
+                target.OperationLogId = directAudit.OperationLogId;
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                await contexts.InvalidateAsync(userId);
+                return ServiceResult.Ok("Admin Portal access and organisation-scoped permissions granted.");
+            }
             var type = await db.RequestTypes.SingleOrDefaultAsync(t => t.TypeName == TypeName)
                 ?? throw new InvalidOperationException("Apply the Admin access grant database setup.");
             var request = new Request { RequestTypeId = type.RequestTypeId, RequestStateId = 1, ApplicantBusinessEntityId = target.BusinessEntityID,

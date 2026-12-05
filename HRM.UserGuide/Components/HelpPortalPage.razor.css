@@ -1,0 +1,51 @@
+.help-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    margin-inline: auto;
+    transition: max-width .3s ease;
+    box-sizing: border-box;
+}
+
+.help-panels-standard {
+    max-width: 80rem;
+}
+
+.help-panels-full {
+    max-width: none;
+}
+
+.help-panel-toc,
+.help-panel-content {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+@media (min-width: 1024px) {
+    .help-panels {
+        grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+    }
+
+    .help-panel-toc {
+        position: sticky;
+        top: 0.75rem;
+        max-height: calc(100vh - 6rem);
+        overflow-y: auto;
+    }
+}
+
+@media print {
+    .help-no-print {
+        display: none !important;
+    }
+
+    .help-panels {
+        display: block !important;
+        max-width: none !important;
+    }
+}

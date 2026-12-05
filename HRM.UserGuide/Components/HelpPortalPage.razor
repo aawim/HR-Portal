@@ -1,0 +1,810 @@
+@page "/help"
+@page "/help/{PortalSlug}"
+@page "/help/{PortalSlug}/{ArticleId}"
+@page "/online/help"
+@page "/online/help/{ArticleId}"
+@page "/admin/help"
+@page "/admin/help/{ArticleId}"
+@page "/developer/help"
+@page "/developer/help/{ArticleId}"
+@page "/superadmin/help"
+@page "/superadmin/help/{ArticleId}"
+
+@inject IUserGuideCatalog Catalog
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Help &amp; User Guide — @_activePortal.Name</PageTitle>
+
+<div class="mx-auto max-w-full p-2 flex flex-col gap-2">
+    <section class="user-guide-page w-full min-w-0 p-2 space-y-4">
+
+        <!-- Compact, Transparent, Borderless Header (UI Design Standard) -->
+        <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
+                        Help &amp; User Guide
+                    </h1>
+                    <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold @_activePortal.BadgeBgClass">
+                        <span class="h-1.5 w-1.5 rounded-full @_activePortal.DotClass"></span>
+                        @_activePortal.BadgeLabel
+                    </span>
+                    <span class="hidden sm:inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        @Catalog.TotalArticleCount guides · @Catalog.TotalTabCount tabs &amp; views · @Catalog.TotalScreenshotCount screens
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    Complete end-to-end manual explaining every portal, page, tab, prerequisite, field source, and workflow across PeopleAxis.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 help-no-print">
+                <button type="button"
+                        class="app-button app-button-neutral app-button-sm"
+                        @onclick="ToggleFullWidthAsync"
+                        title="@(_isFullWidth ? "Switch to standard reading width" : "Expand to full width")">
+                    <i class="bi @(_isFullWidth ? "bi-fullscreen-exit" : "bi-arrows-fullscreen")" aria-hidden="true"></i>
+                    <span>@(_isFullWidth ? "Shrink View" : "Full Width")</span>
+                </button>
+                <button type="button"
+                        class="app-button @(_viewMode == HelpViewMode.Guide ? "app-button-primary" : "app-button-secondary") app-button-sm"
+                        @onclick="() => SetViewMode(HelpViewMode.Guide)">
+                    <i class="bi bi-book" aria-hidden="true"></i>
+                    <span>Guide</span>
+                </button>
+                <button type="button"
+                        class="app-button @(_viewMode == HelpViewMode.SiteMap ? "app-button-primary" : "app-button-secondary") app-button-sm"
+                        @onclick="() => SetViewMode(HelpViewMode.SiteMap)">
+                    <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                    <span>Site Map</span>
+                </button>
+                <button type="button"
+                        class="app-button @(_viewMode == HelpViewMode.Gallery ? "app-button-primary" : "app-button-secondary") app-button-sm"
+                        @onclick="() => SetViewMode(HelpViewMode.Gallery)">
+                    <i class="bi bi-images" aria-hidden="true"></i>
+                    <span>Screenshots</span>
+                </button>
+                <button type="button"
+                        class="app-button app-button-secondary app-button-sm"
+                        @onclick="PrintGuideAsync">
+                    <i class="bi bi-printer" aria-hidden="true"></i>
+                    <span>Print</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Portal Switcher & Search Strip (Full Width) -->
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 help-no-print">
+            <!-- Portal Segmented Tabs -->
+            <div class="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-1" role="tablist" aria-label="Portal User Guides">
+                @foreach (var portal in Catalog.Portals)
+                {
+                    var isActive = portal.Key == _activePortal.Key;
+                    var articleCount = portal.Sections.Sum(s => s.Articles.Count);
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@isActive.ToString().ToLowerInvariant()"
+                            @onclick="() => SelectPortal(portal)"
+                            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all @(isActive ? "bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-xs ring-1 ring-slate-200 dark:ring-slate-700" : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white")">
+                        <span class="h-2 w-2 rounded-full @portal.DotClass"></span>
+                        <span>@portal.Name</span>
+                        <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 text-[10px] font-medium text-slate-600 dark:text-slate-400">@articleCount</span>
+                    </button>
+                }
+            </div>
+
+            <!-- Search Box -->
+            <div class="relative flex-1 lg:max-w-md">
+                <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" aria-hidden="true"></i>
+                <input type="search"
+                       value="@_searchQuery"
+                       @oninput="OnSearchInput"
+                       placeholder="Search pages, tabs, prerequisites, routes (e.g. position, recruitment, A2, payroll)..."
+                       aria-label="Search user guide"
+                       class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-8 pr-8 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                @if (!string.IsNullOrWhiteSpace(_searchQuery))
+                {
+                    <button type="button"
+                            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                            @onclick="ClearSearch"
+                            aria-label="Clear search">
+                        <i class="bi bi-x-circle-fill text-xs" aria-hidden="true"></i>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Search Results Panel -->
+        @if (!string.IsNullOrWhiteSpace(_searchQuery))
+        {
+            <div class="mx-auto w-full @(_isFullWidth ? "max-w-none" : "max-w-7xl")">
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            Search Results (@_searchResults.Count)
+                        </h2>
+                        <button type="button" class="app-button app-button-ghost app-button-sm" @onclick="ClearSearch">
+                            Close Search
+                        </button>
+                    </div>
+                    @if (_searchResults.Count == 0)
+                    {
+                        <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                            No user guide articles matched "<strong>@_searchQuery</strong>". Try searching for a module, tab, or concept like <em>position</em>, <em>recruitment</em>, <em>uneven logs</em>, <em>payroll</em>, or <em>workflow</em>.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            @foreach (var hit in _searchResults)
+                            {
+                                <button type="button"
+                                        @onclick="() => OpenSearchResult(hit)"
+                                        class="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 p-3 transition flex flex-col gap-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold @hit.Portal.BadgeBgClass">
+                                            <span class="h-1.5 w-1.5 rounded-full @hit.Portal.DotClass"></span>
+                                            @hit.Portal.BadgeLabel
+                                        </span>
+                                        <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400">@hit.Article.Route</span>
+                                    </div>
+                                    <div class="text-xs font-bold text-slate-900 dark:text-slate-100">@hit.Article.Title</div>
+                                    <div class="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">@hit.MatchSnippet</div>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else if (_viewMode == HelpViewMode.SiteMap)
+        {
+            <!-- Complete Interactive Application Site Map -->
+            <div class="mx-auto w-full @(_isFullWidth ? "max-w-none" : "max-w-7xl")">
+                <GuideSiteMapView Portals="Catalog.Portals" OnOpenArticle="OpenFromSiteMap" />
+            </div>
+        }
+        else if (_viewMode == HelpViewMode.Gallery)
+        {
+            <!-- Visual Screenshot Gallery Mode -->
+            <div class="mx-auto w-full @(_isFullWidth ? "max-w-none" : "max-w-7xl") space-y-4">
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@_activePortal.Name — Visual Screenshot Gallery</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Click any screenshot to enlarge or jump directly to the live module.</p>
+                        </div>
+                        <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                            @_activePortalScreenshots.Count screenshots
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        @foreach (var shot in _activePortalScreenshots)
+                        {
+                            <GuideScreenshotCard Screenshot="shot" OnZoom="OpenLightbox" />
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Standard 2-Panel Guide Workspace (TOC Left, Deep End-to-End Article Right) -->
+            <div class="help-panels @(_isFullWidth ? "help-panels-full" : "help-panels-standard")">
+
+                <!-- LEFT PANEL: Portal Overview & Table of Contents -->
+                <aside class="help-panel-toc rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-xs flex flex-col gap-3 help-no-print" aria-label="Guide table of contents">
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 p-3 space-y-1.5">
+                        <div class="flex items-center gap-2">
+                            <i class="bi @_activePortal.IconClass text-base @_activePortal.AccentClass" aria-hidden="true"></i>
+                            <h2 class="text-xs font-bold text-slate-900 dark:text-slate-100">@_activePortal.Name</h2>
+                        </div>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">@_activePortal.Audience</p>
+                        <div class="pt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                            <span>@_activePortal.Sections.Count sections · @_flatPortalArticles.Count guides</span>
+                            <a href="@_activePortal.DefaultRoute" class="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+                                Open Portal →
+                            </a>
+                        </div>
+                    </div>
+
+                    <nav class="space-y-3">
+                        @foreach (var sec in _activePortal.Sections)
+                        {
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <i class="bi @sec.IconClass text-xs" aria-hidden="true"></i>
+                                    <span>@sec.Title</span>
+                                </div>
+                                <div class="flex flex-col gap-1">
+                                    @foreach (var art in sec.Articles)
+                                    {
+                                        var selected = _activeArticle.Id == art.Id;
+                                        var tabCount = art.TabsAndSubViews?.Count ?? 0;
+                                        <button type="button"
+                                                @onclick="() => SelectArticle(_activePortal, art)"
+                                                class="w-full text-left rounded-xl border p-2.5 text-xs transition cursor-pointer flex items-start gap-2 @(selected ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 shadow-xs ring-1 ring-blue-500 text-blue-900 dark:text-blue-100" : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200")">
+                                            <i class="bi @art.IconClass mt-0.5 text-xs shrink-0 @(selected ? "text-blue-600 dark:text-blue-400" : "text-slate-400")" aria-hidden="true"></i>
+                                            <div class="min-w-0 flex-1">
+                                                <div class="font-semibold leading-snug">@art.Title</div>
+                                                <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                                    @if (tabCount > 0)
+                                                    {
+                                                        <span>@tabCount tabs</span>
+                                                        <span>·</span>
+                                                    }
+                                                    <span>@art.Steps.Count steps</span>
+                                                    <span>·</span>
+                                                    <span>@art.Screenshots.Count @(art.Screenshots.Count == 1 ? "screen" : "screens")</span>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </nav>
+                </aside>
+
+                <!-- RIGHT PANEL: Deep End-to-End Article Reader -->
+                <article class="help-panel-content rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-xs flex flex-col gap-5">
+                    <!-- Breadcrumb & Metadata -->
+                    <div class="space-y-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+                                <span class="font-semibold @_activePortal.AccentClass">@_activePortal.Name</span>
+                                <i class="bi bi-chevron-right text-[10px]" aria-hidden="true"></i>
+                                <span>@_activeSection.Title</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-wrap help-no-print">
+                                <span class="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-md">
+                                    @_activeArticle.Route
+                                </span>
+                                <a href="@_activeArticle.Route" class="app-button app-button-primary app-button-sm">
+                                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                                    <span>Open Module</span>
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                                <i class="bi @_activeArticle.IconClass @_activePortal.AccentClass" aria-hidden="true"></i>
+                                <span>@_activeArticle.Title</span>
+                            </h2>
+                            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                @_activeArticle.Summary
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                <i class="bi bi-shield-lock text-[11px]" aria-hidden="true"></i>
+                                @_activeArticle.RequiredAccess
+                            </span>
+                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                <i class="bi bi-clock text-[11px]" aria-hidden="true"></i>
+                                @_activeArticle.EstimatedMinutes read
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- What It Is & How It Works -->
+                    @if (!string.IsNullOrWhiteSpace(_activeArticle.WhatItIs) || !string.IsNullOrWhiteSpace(_activeArticle.HowItWorks))
+                    {
+                        <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            @if (!string.IsNullOrWhiteSpace(_activeArticle.WhatItIs))
+                            {
+                                <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-1.5">
+                                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                        <i class="bi bi-info-circle text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                        <span>What It Is</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">@_activeArticle.WhatItIs</p>
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_activeArticle.HowItWorks))
+                            {
+                                <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-1.5">
+                                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                        <i class="bi bi-gear-wide-connected text-teal-600 dark:text-teal-400" aria-hidden="true"></i>
+                                        <span>How It Works</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">@_activeArticle.HowItWorks</p>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    <!-- Before You Start: Prerequisites & Setup Dependencies -->
+                    @if (_activeArticle.Prerequisites is { Count: > 0 })
+                    {
+                        <section class="rounded-xl border border-amber-200 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 p-4 space-y-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                                <i class="bi bi-diagram-2-fill" aria-hidden="true"></i>
+                                <span>Before You Start — Prerequisites &amp; Setup Dependencies</span>
+                            </h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                @foreach (var prereq in _activeArticle.Prerequisites)
+                                {
+                                    <div class="rounded-xl border border-amber-200/80 dark:border-amber-800 bg-white dark:bg-slate-900 p-3 space-y-1.5 flex flex-col justify-between">
+                                        <div class="space-y-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-xs font-bold text-slate-900 dark:text-slate-100">@prereq.Title</span>
+                                                <span class="rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 px-2 py-0.5 text-[10px] font-semibold shrink-0">@prereq.Relationship</span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">@prereq.Explanation</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 pt-1.5 flex-wrap help-no-print">
+                                            <button type="button"
+                                                    class="app-button app-button-secondary app-button-sm"
+                                                    @onclick="() => JumpToRelatedTask(prereq)">
+                                                <i class="bi bi-book" aria-hidden="true"></i>
+                                                <span>Read Setup Guide</span>
+                                            </button>
+                                            <a href="@prereq.LiveRoute" class="font-mono text-[10px] text-blue-600 dark:text-blue-400 hover:underline">
+                                                @prereq.LiveRoute →
+                                            </a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Tabs, Sub-Pages & Links Explained -->
+                    @if (_activeArticle.TabsAndSubViews is { Count: > 0 })
+                    {
+                        <section class="space-y-2.5">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                <i class="bi bi-window-stack text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                <span>Every Tab, Sub-Page &amp; Link Explained (@_activeArticle.TabsAndSubViews.Count)</span>
+                            </h3>
+                            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold border-b border-slate-200 dark:border-slate-700">
+                                        <tr>
+                                            <th class="p-2.5">Tab / Page / Control</th>
+                                            <th class="p-2.5">Route / Location</th>
+                                            <th class="p-2.5">What It Does</th>
+                                            <th class="p-2.5">Key Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        @foreach (var tab in _activeArticle.TabsAndSubViews)
+                                        {
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 align-top">
+                                                <td class="p-2.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">@tab.Name</td>
+                                                <td class="p-2.5">
+                                                    <span class="font-mono text-[10px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-1.5 py-0.5 rounded inline-block">
+                                                        @tab.RouteOrLocation
+                                                    </span>
+                                                </td>
+                                                <td class="p-2.5 text-slate-700 dark:text-slate-300 leading-relaxed">@tab.Purpose</td>
+                                                <td class="p-2.5 text-slate-600 dark:text-slate-400 leading-relaxed">@tab.KeyActions</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Key Fields & Where Data Comes From -->
+                    @if (_activeArticle.FieldGuide is { Count: > 0 })
+                    {
+                        <section class="space-y-2.5">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                <i class="bi bi-database-check text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                <span>Key Fields, Dropdown Data Sources &amp; Business Rules</span>
+                            </h3>
+                            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold border-b border-slate-200 dark:border-slate-700">
+                                        <tr>
+                                            <th class="p-2.5">Field / Setting</th>
+                                            <th class="p-2.5">Where Value Comes From</th>
+                                            <th class="p-2.5">Rules &amp; Downstream Impact</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                                        @foreach (var field in _activeArticle.FieldGuide)
+                                        {
+                                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 align-top">
+                                                <td class="p-2.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">@field.FieldName</td>
+                                                <td class="p-2.5 font-medium text-blue-700 dark:text-blue-300">@field.DataSource</td>
+                                                <td class="p-2.5 text-slate-700 dark:text-slate-300 leading-relaxed">@field.BehaviorAndRules</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Key Capabilities -->
+                    @if (_activeArticle.KeyCapabilities.Count > 0)
+                    {
+                        <section class="rounded-xl border border-blue-200/80 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-2">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                <span>Key Capabilities Covered</span>
+                            </h3>
+                            <ul class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                @foreach (var cap in _activeArticle.KeyCapabilities)
+                                {
+                                    <li class="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+                                        <i class="bi bi-check-circle-fill text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                        <span>@cap</span>
+                                    </li>
+                                }
+                            </ul>
+                        </section>
+                    }
+
+                    <!-- Step-by-Step End-to-End Walkthrough -->
+                    <section class="space-y-3">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                            <i class="bi bi-list-ol text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                            <span>Step-by-Step End-to-End Walkthrough</span>
+                        </h3>
+                        <ol class="space-y-2.5">
+                            @foreach (var step in _activeArticle.Steps)
+                            {
+                                <li class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 p-3.5 flex items-start gap-3">
+                                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold shrink-0 mt-0.5">
+                                        @step.Number
+                                    </span>
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <h4 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">@step.Title</h4>
+                                        <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">@step.Instruction</p>
+                                        @if (!string.IsNullOrWhiteSpace(step.Tip))
+                                        {
+                                            <div class="mt-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800 px-2.5 py-1.5 text-[11px] text-blue-800 dark:text-blue-200 flex items-start gap-1.5">
+                                                <i class="bi bi-lightbulb-fill text-amber-500 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                                <span><strong>Tip:</strong> @step.Tip</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ol>
+                    </section>
+
+                    <!-- Screenshots -->
+                    @if (_activeArticle.Screenshots.Count > 0)
+                    {
+                        <section class="space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                    <i class="bi bi-images text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                    <span>Application Screenshots</span>
+                                </h3>
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400">Click any screenshot to zoom</span>
+                            </div>
+                            <div class="grid grid-cols-1 gap-4">
+                                @foreach (var shot in _activeArticle.Screenshots)
+                                {
+                                    <GuideScreenshotCard Screenshot="shot" OnZoom="OpenLightbox" />
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Related & Downstream Tasks -->
+                    @if (_activeArticle.RelatedTasks is { Count: > 0 })
+                    {
+                        <section class="space-y-2.5">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                <i class="bi bi-link-45deg text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                <span>Related &amp; Downstream Tasks</span>
+                            </h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                @foreach (var rel in _activeArticle.RelatedTasks)
+                                {
+                                    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3 space-y-1.5 flex flex-col justify-between">
+                                        <div class="space-y-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-xs font-bold text-slate-900 dark:text-slate-100">@rel.Title</span>
+                                                <span class="rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 text-[10px] font-semibold shrink-0">@rel.Relationship</span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">@rel.Explanation</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 pt-1.5 flex-wrap help-no-print">
+                                            <button type="button"
+                                                    class="app-button app-button-secondary app-button-sm"
+                                                    @onclick="() => JumpToRelatedTask(rel)">
+                                                <i class="bi bi-book" aria-hidden="true"></i>
+                                                <span>Open Guide</span>
+                                            </button>
+                                            <a href="@rel.LiveRoute" class="font-mono text-[10px] text-blue-600 dark:text-blue-400 hover:underline">
+                                                @rel.LiveRoute →
+                                            </a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Callouts -->
+                    @if (_activeArticle.Callouts.Count > 0)
+                    {
+                        <section class="space-y-2.5">
+                            @foreach (var callout in _activeArticle.Callouts)
+                            {
+                                <div class="rounded-xl border p-3.5 text-xs flex items-start gap-2.5 @CalloutStyle(callout.Variant)">
+                                    <i class="bi @CalloutIcon(callout.Variant) text-sm mt-0.5 shrink-0" aria-hidden="true"></i>
+                                    <div class="space-y-0.5">
+                                        <div class="font-bold">@callout.Title</div>
+                                        <p class="leading-relaxed opacity-95">@callout.Body</p>
+                                    </div>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    <!-- FAQs -->
+                    @if (_activeArticle.Faqs is { Count: > 0 })
+                    {
+                        <section class="space-y-2">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                <i class="bi bi-question-circle text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
+                                <span>Frequently Asked Questions</span>
+                            </h3>
+                            <div class="space-y-2">
+                                @foreach (var faq in _activeArticle.Faqs)
+                                {
+                                    <details class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3 text-xs">
+                                        <summary class="cursor-pointer font-semibold text-slate-900 dark:text-slate-100">@faq.Question</summary>
+                                        <p class="mt-2 text-slate-600 dark:text-slate-300 leading-relaxed">@faq.Answer</p>
+                                    </details>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    <!-- Previous / Next Navigation Footer -->
+                    <footer class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 help-no-print">
+                        @if (_previousArticle is not null)
+                        {
+                            <button type="button"
+                                    class="app-button app-button-secondary app-button-sm"
+                                    @onclick="() => SelectArticle(_activePortal, _previousArticle)">
+                                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                                <span>@_previousArticle.Title</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <span></span>
+                        }
+
+                        @if (_nextArticle is not null)
+                        {
+                            <button type="button"
+                                    class="app-button app-button-primary app-button-sm"
+                                    @onclick="() => SelectArticle(_activePortal, _nextArticle)">
+                                <span>Next: @_nextArticle.Title</span>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </button>
+                        }
+                    </footer>
+                </article>
+            </div>
+        }
+    </section>
+</div>
+
+<GuideLightboxModal Screenshots="_activePortalScreenshots" @bind-Current="_lightboxScreenshot" />
+
+@code {
+    private enum HelpViewMode { Guide, SiteMap, Gallery }
+
+    private const string FullWidthStorageKey = "hrm.user-guide.full-width";
+
+    [Parameter] public string? PortalSlug { get; set; }
+    [Parameter] public string? ArticleId { get; set; }
+
+    private GuidePortalDefinition _activePortal = default!;
+    private GuideSection _activeSection = default!;
+    private GuideArticle _activeArticle = default!;
+    private List<(GuideSection Section, GuideArticle Article)> _flatPortalArticles = [];
+    private IReadOnlyList<GuideScreenshot> _activePortalScreenshots = [];
+    private GuideArticle? _previousArticle;
+    private GuideArticle? _nextArticle;
+
+    private bool _isFullWidth;
+    private HelpViewMode _viewMode = HelpViewMode.Guide;
+    private string _searchQuery = string.Empty;
+    private IReadOnlyList<GuideSearchResult> _searchResults = [];
+    private GuideScreenshot? _lightboxScreenshot;
+
+    protected override void OnParametersSet()
+    {
+        var inferredPortalSlug = ResolvePortalSlugFromRoute();
+
+        if (!string.IsNullOrWhiteSpace(ArticleId))
+        {
+            var found = Catalog.FindArticle(inferredPortalSlug, ArticleId);
+            if (found is not null)
+            {
+                ApplySelection(found.Value.Portal, found.Value.Section, found.Value.Article);
+                return;
+            }
+        }
+
+        var portal = Catalog.GetPortalBySlug(inferredPortalSlug);
+        var firstSection = portal.Sections[0];
+        var firstArticle = firstSection.Articles[0];
+        ApplySelection(portal, firstSection, firstArticle);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("localStorage.getItem", FullWidthStorageKey);
+            if (string.Equals(saved, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                _isFullWidth = true;
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // Ignore localStorage access issues in restricted contexts.
+        }
+    }
+
+    private string ResolvePortalSlugFromRoute()
+    {
+        if (!string.IsNullOrWhiteSpace(PortalSlug))
+            return PortalSlug;
+
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+        var first = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant();
+        return first switch
+        {
+            "admin" => "admin",
+            "developer" => "developer",
+            "superadmin" or "platform" => "superadmin",
+            _ => "online"
+        };
+    }
+
+    private void ApplySelection(GuidePortalDefinition portal, GuideSection section, GuideArticle article)
+    {
+        _activePortal = portal;
+        _activeSection = section;
+        _activeArticle = article;
+        _flatPortalArticles = portal.Sections
+            .SelectMany(s => s.Articles.Select(a => (s, a)))
+            .ToList();
+        _activePortalScreenshots = Catalog.GetAllScreenshots(portal.Key);
+
+        var idx = _flatPortalArticles.FindIndex(x => x.Article.Id == article.Id);
+        _previousArticle = idx > 0 ? _flatPortalArticles[idx - 1].Article : null;
+        _nextArticle = idx >= 0 && idx + 1 < _flatPortalArticles.Count ? _flatPortalArticles[idx + 1].Article : null;
+    }
+
+    private string BuildArticleUrl(GuidePortalDefinition portal, GuideArticle article)
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+        var first = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant();
+        if (string.Equals(first, portal.Slug, StringComparison.OrdinalIgnoreCase))
+            return $"/{portal.Slug}/help/{article.Id}";
+
+        return $"/help/{portal.Slug}/{article.Id}";
+    }
+
+    private void SetViewMode(HelpViewMode mode)
+    {
+        _viewMode = mode;
+        _searchQuery = string.Empty;
+        _searchResults = [];
+    }
+
+    private void SelectPortal(GuidePortalDefinition portal)
+    {
+        if (_viewMode == HelpViewMode.SiteMap) _viewMode = HelpViewMode.Guide;
+        _searchQuery = string.Empty;
+        _searchResults = [];
+        var firstSection = portal.Sections[0];
+        var firstArticle = firstSection.Articles[0];
+        ApplySelection(portal, firstSection, firstArticle);
+        Navigation.NavigateTo(BuildArticleUrl(portal, firstArticle), replace: false);
+    }
+
+    private void SelectArticle(GuidePortalDefinition portal, GuideArticle article)
+    {
+        _viewMode = HelpViewMode.Guide;
+        var sec = portal.Sections.First(s => s.Articles.Any(a => a.Id == article.Id));
+        ApplySelection(portal, sec, article);
+        Navigation.NavigateTo(BuildArticleUrl(portal, article), replace: false);
+    }
+
+    private void OpenFromSiteMap((GuidePortalDefinition Portal, GuideArticle Article) selection)
+    {
+        SelectArticle(selection.Portal, selection.Article);
+    }
+
+    private void JumpToRelatedTask(GuideRelatedTask task)
+    {
+        var found = Catalog.FindArticle(task.TargetPortalSlug, task.TargetArticleId);
+        if (found is not null)
+        {
+            _viewMode = HelpViewMode.Guide;
+            ApplySelection(found.Value.Portal, found.Value.Section, found.Value.Article);
+            Navigation.NavigateTo(BuildArticleUrl(found.Value.Portal, found.Value.Article), replace: false);
+        }
+    }
+
+    private void OnSearchInput(ChangeEventArgs args)
+    {
+        _searchQuery = args.Value?.ToString() ?? string.Empty;
+        _searchResults = string.IsNullOrWhiteSpace(_searchQuery)
+            ? []
+            : Catalog.Search(_searchQuery);
+    }
+
+    private void ClearSearch()
+    {
+        _searchQuery = string.Empty;
+        _searchResults = [];
+    }
+
+    private void OpenSearchResult(GuideSearchResult result)
+    {
+        _searchQuery = string.Empty;
+        _searchResults = [];
+        _viewMode = HelpViewMode.Guide;
+        ApplySelection(result.Portal, result.Section, result.Article);
+        Navigation.NavigateTo(BuildArticleUrl(result.Portal, result.Article), replace: false);
+    }
+
+    private void OpenLightbox(GuideScreenshot screenshot) => _lightboxScreenshot = screenshot;
+
+    private async Task ToggleFullWidthAsync()
+    {
+        _isFullWidth = !_isFullWidth;
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", FullWidthStorageKey, _isFullWidth ? "true" : "false");
+        }
+        catch
+        {
+            // Ignore localStorage errors.
+        }
+    }
+
+    private async Task PrintGuideAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("print");
+        }
+        catch
+        {
+            // Ignore print errors.
+        }
+    }
+
+    private static string CalloutStyle(string variant) => variant switch
+    {
+        "warning" => "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200",
+        "important" => "border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200",
+        "tip" => "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200",
+        _ => "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200"
+    };
+
+    private static string CalloutIcon(string variant) => variant switch
+    {
+        "warning" => "bi-exclamation-triangle-fill",
+        "important" => "bi-info-circle-fill",
+        "tip" => "bi-lightbulb-fill",
+        _ => "bi-journal-text"
+    };
+}

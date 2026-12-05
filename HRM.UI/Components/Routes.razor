@@ -1,7 +1,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 <HRM.Components.Shared.ToastContainer />
   <CascadingAuthenticationState>
- <Router AppAssembly="typeof(Program).Assembly">
+ <Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="new[] { typeof(HRM.UserGuide.UserGuideAssemblyMarker).Assembly }">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized><p role="alert">You are not authorised to access this page.</p></NotAuthorized>

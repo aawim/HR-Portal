@@ -4,6 +4,7 @@ using HRM.UI.Services.Transport;
 using Microsoft.AspNetCore.Authentication;
 using HRM.Hosting;
 using HRM.ErrorLogs.Extensions;
+using HRM.UserGuide;
 
 var builder = WebApplication.CreateBuilder(args);
 RuntimeRequirements.RequireCurrent(builder.Environment);
@@ -74,6 +75,7 @@ builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IAcademic
 builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.INgoAndRetailWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
 builder.Services.AddHrmApiClients();
 builder.Services.AddHrmErrorLogging("HRM.UI");
+builder.Services.AddHrmUserGuide();
 builder.Services.AddHealthChecks();
 var app = builder.Build();
 app.UseTrustedProxyHeaders();
@@ -94,5 +96,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapBackendAuthentication();
 app.MapHealthChecks("/health/live").AllowAnonymous();
-app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode()
+    .AddAdditionalAssemblies(typeof(UserGuideAssemblyMarker).Assembly);
 app.Run();

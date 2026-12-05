@@ -280,7 +280,7 @@
                                 }
                             </div>
 
-                            <p class="text-[11px] text-slate-500 dark:text-slate-400">These selections replace the account’s current organisation roles and direct permission exceptions after approval. Global role memberships and organisation defaults remain applicable.</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">These selections replace the account’s organisation roles and direct permission exceptions @(data.CanDirectGrantAdmin ? "when access is granted" : "after approval"). Organisation permission limits remain applicable.</p>
                         }
                         else
                         {
@@ -313,7 +313,7 @@
                                     class="app-button app-button-primary app-button-sm"
                                     disabled="@(busy || selected == 0)"
                                     @onclick="Submit">
-                                Submit Admin access for approval
+                                @(data.CanDirectGrantAdmin ? "Grant Admin access" : "Submit Admin access for approval")
                             </button>
                             <button type="button"
                                     class="app-button app-button-danger app-button-sm"

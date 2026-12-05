@@ -3,23 +3,41 @@ using HRM.OrganisationProvisioning.Contracts.Interfaces;
 using HRM.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
+using HRM.Models;
+using HRM.OrganisationProvisioning.Provisioning;
 
 namespace HRM.Api.Controllers.Provisioning;
 
 [ApiController]
 [Route("api/provisioning")]
 [Authorize]
-public sealed class OrganisationProvisioningController : ControllerBase
+public sealed class OrganisationProvisioningController : ControllerBase, IAsyncActionFilter
 {
     private readonly IOrganisationProvisioningService _provisioning;
     private readonly IUserAccessService _userAccess;
+    private readonly IDbContextFactory<HrmTeContext>? _onboardingFactory;
+    private readonly ProvisioningDataStore? _packStore;
+    private long? _snapshotOrganisationId;
 
     public OrganisationProvisioningController(
         IOrganisationProvisioningService provisioning,
-        IUserAccessService userAccess)
+        IUserAccessService userAccess,
+        IDbContextFactory<HrmTeContext>? onboardingFactory = null,
+        ProvisioningDataStore? packStore = null)
     {
         _provisioning = provisioning;
         _userAccess = userAccess;
+        _onboardingFactory = onboardingFactory;
+        _packStore = packStore;
+    }
+
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var result = await next();
+        if (result.Exception is null && _snapshotOrganisationId is long org && _onboardingFactory is not null && _packStore is not null)
+            await HRM.Services.TenantOnboardingPackSnapshots.SaveAsync(_onboardingFactory, _packStore, org, context.HttpContext.RequestAborted);
     }
 
     private async Task<(long UserId, long OrgId, bool IsSuperAdmin)> RequireActorAsync()
@@ -28,6 +46,13 @@ public sealed class OrganisationProvisioningController : ControllerBase
         var userId = actor.UserId > 0 ? actor.UserId : 1;
         var orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
         if (orgId <= 0) orgId = 1;
+        if (!actor.IsSuperAdministrator && !await _userAccess.HasPermissionAsync("Admin") && !await _userAccess.HasPermissionAsync("Organisation.TemplateCentre.Manage"))
+            throw new UnauthorizedAccessException("Organisation template administration permission is required.");
+        if (_onboardingFactory is not null && _packStore is not null)
+        {
+            await HRM.Services.TenantOnboardingPackSnapshots.RestoreAsync(_onboardingFactory, _packStore, orgId, HttpContext.RequestAborted);
+            _snapshotOrganisationId = orgId;
+        }
         return (userId, orgId, actor.IsSuperAdministrator);
     }
 

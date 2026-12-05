@@ -32,7 +32,7 @@ public sealed class OrganisationPermissionService(
         if (super && org <= 0) org = await db.UserOrganisations.OrderBy(x => x.Organisation.OrganisationName).Select(x => x.BusinessEntityID).FirstOrDefaultAsync();
         if (org <= 0 || !super && (selected.HasValue && selected.Value != current || !await access.HasOrganisationAccessAsync(org)))
             throw new UnauthorizedAccessException("Use your current organisation.");
-        var edit = super || await access.HasPermissionAsync("UserOrganisations.Roles.Edit") || await access.HasPermissionAsync("Admin");
+        var edit = super;
         if (!edit && !await access.HasPermissionAsync("UserOrganisations.View") && !await access.HasPermissionAsync("UserOrganisations.Admin.View"))
             throw new UnauthorizedAccessException("You do not have permission to view organisation permissions.");
         return (actor, org, super, edit);
@@ -58,7 +58,7 @@ public sealed class OrganisationPermissionService(
     public async Task<ServiceResult> SaveAsync(int organisationId, IEnumerable<int> selectedIds, IEnumerable<int> expectedIds, string reason)
     {
         var (actor, org, super, edit) = await Scope(organisationId);
-        if (!edit) throw new UnauthorizedAccessException("You cannot change organisation permissions.");
+        if (!super || !edit) throw new UnauthorizedAccessException("Only Super Admin can change organisation permissions.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 1000) return ServiceResult.Fail("Enter a reason of up to 1,000 characters.");
         var desired = selectedIds.Distinct().ToHashSet(); var expected = expectedIds.ToHashSet();
         await using var db = await factory.CreateDbContextAsync();

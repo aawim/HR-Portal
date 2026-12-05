@@ -74,6 +74,26 @@ namespace HRM.Services
 
             if (existingUser != null)
             {
+                if (db.Model.FindEntityType(typeof(TenantOnboardingFlow)) is not null && existingUser.UserOrganisationId.HasValue)
+                {
+                    var orgId = await db.UserOrganisations.Where(x => x.UserOrganisationID == existingUser.UserOrganisationId).Select(x => x.BusinessEntityID).SingleOrDefaultAsync();
+                    var onboarding = await db.Set<TenantOnboardingFlow>().SingleOrDefaultAsync(x => x.OrganisationId == orgId);
+                    if (onboarding is not null)
+                    {
+                        if (onboarding.Status != "Activated") return null;
+                        if (!await db.Organisations.AnyAsync(x => x.BusinessEntityID == orgId && x.BusinessEntity.BusinessEntityStateId == 2) ||
+                            !await db.Jobs.AnyAsync(x => x.IndividualID == existingUser.BusinessEntityID && x.OrganisationID == orgId && x.JobStateId == 4 && x.TerminatedDate == null && x.JoinedDate <= DateTime.Today && x.OrganisationStructure.OrganisationBusinessEntityID == orgId && x.OrganisationStructure.OrganisationStructureStateId == 3))
+                            return null;
+                        if (onboarding.SetupCompletedAtUtc is null && onboarding.AdministratorUserId != existingUser.UserId)
+                            return null;
+                        if (onboarding.AdministratorUserId == existingUser.UserId && onboarding.IdentityVerifiedAtUtc is null)
+                        {
+                            onboarding.IdentityVerifiedAtUtc = DateTime.UtcNow;
+                            onboarding.Version++;
+                            await db.SaveChangesAsync();
+                        }
+                    }
+                }
                 var hasAccess =
                     existingUser.IsActive &&
                     //existingUser.IsApproved == true &&

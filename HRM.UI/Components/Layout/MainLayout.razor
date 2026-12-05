@@ -17,6 +17,7 @@
 @inject AuthenticationStateProvider AuthenticationProvider
 @inject IUserContextService EmployeeContext
 @inject HRM.Application.Interfaces.SaaS.IBrandingService BrandingService
+@inject HRM.UI.Services.OrganisationProvisioningApiClient TenantOnboardingApi
 @inject HRM.UI.Services.EnterpriseSettingsApiClient SettingsApi
 @inject IJSRuntime JS
 
@@ -324,10 +325,22 @@
     }
 
     private bool _themeHydrated;
+    private bool _tenantSetupChecked;
     private bool _disposed;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_disposed && !_tenantSetupChecked && _isAuthenticated && !_checkingAccess && CanAccessAdminPortal && !IsSuperAdminPortal)
+        {
+            _tenantSetupChecked = true;
+            try
+            {
+                var setup = await TenantOnboardingApi.GetTenantSetupAsync();
+                if (!_disposed && setup.Required && new Uri(Navigation.Uri).AbsolutePath != "/admin/setup")
+                    Navigation.NavigateTo("/admin/setup", replace: true);
+            }
+            catch (HttpRequestException) { /* Retry on a fresh session; keep existing tenants usable during deployment. */ }
+        }
         if (!_disposed && !_themeHydrated && _isAuthenticated && !_checkingAccess && HasSystemAccess)
         {
             _themeHydrated = true;

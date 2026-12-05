@@ -1,34 +1,145 @@
 @page "/superadmin/onboarding"
 @using HRM.Components.Shared
+@using HRM.DTOs.Organisation
+@using HRM.UI.Services
+@using HRM.OrganisationProvisioning.Contracts
 @attribute [Authorize]
 @rendermode InteractiveServer
+@inject OrganisationProvisioningApiClient Api
 
 <PageTitle>Tenant Onboarding - PeopleAxis</PageTitle>
-
-<section class="w-full min-w-0 p-3 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
-    <PeopleAxisPageHeader Title="Tenant Onboarding"
-                          Subtitle="Platform-only tenant creation, subscription setup, industry selection, global solution-pack governance, and organisation permission ceiling."
-                          BadgeText="Super Admin" BadgeTone="blue" />
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <h2 class="text-sm font-bold">1. Create and activate the tenant</h2>
-            <p class="text-xs text-slate-500">Create the organisation, configure its SaaS subscription, and select its platform access model.</p>
-            <a class="app-button app-button-primary app-button-sm" href="/superadmin/organisations">Open Organisations</a>
-        </article>
-        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <h2 class="text-sm font-bold">2. Govern shared industries and packs</h2>
-            <p class="text-xs text-slate-500">Maintain global industries, operating models, approved solution packs, and versioned global templates.</p>
-            <a class="app-button app-button-secondary app-button-sm" href="/platform/provisioning/dashboard">Open Global Template Library</a>
-        </article>
-        <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <h2 class="text-sm font-bold">3. Set the organisation permission ceiling</h2>
-            <p class="text-xs text-slate-500">Enable only the modules and feature permissions that the tenant may assign to its own users.</p>
-            <a class="app-button app-button-secondary app-button-sm" href="/superadmin/permissions">Open Organisation Permissions</a>
-        </article>
-        <article class="rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-4 space-y-3">
-            <h2 class="text-sm font-bold">4. Hand over local configuration</h2>
-            <p class="text-xs text-slate-600 dark:text-slate-300">Organisation administrators complete staff, departments, work arrangements, and local policies from their Admin portal.</p>
-        </article>
-    </div>
+<section class="w-full min-w-0 p-2 space-y-3">
+    <PeopleAxisPageHeader Title="Tenant Onboarding" Subtitle="Create a tenant and its first administrator, then hand over organisation setup." BadgeText="@_draft.Status" />
+    @if (_error is not null) { <p role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">@_error</p> }
+    @if (_loading) { <p role="status">Loading onboarding…</p> }
+    else if (_options is not null)
+    {
+        <div class="flex flex-wrap items-center gap-2">
+            <label class="text-xs">Resume draft
+                <select class="@Input" @onchange="Resume"><option value="">New tenant</option>@foreach (var draft in _drafts) { <option value="@draft.Id">@draft.Organisation.Name — @draft.Status</option> }</select>
+            </label>
+            <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => _fullWidth = !_fullWidth">@(_fullWidth ? "Shrink View" : "Full Width")</button>
+        </div>
+        <nav aria-label="Tenant onboarding steps" class="flex flex-wrap gap-2">
+            @for (var n = 0; n < Steps.Length; n++) { var step = n; <button type="button" class="app-button app-button-sm @(_draft.CurrentStep == step ? "app-button-primary" : "app-button-secondary")" @onclick="() => _draft.CurrentStep = step">@Steps[step]</button> }
+        </nav>
+        <div class="@(_fullWidth ? "w-full" : "max-w-7xl mx-auto")">
+        <fieldset disabled="@(_busy || _draft.Status != "Draft")" class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+        @if (_draft.CurrentStep == 0)
+        {
+            <h2 class="text-sm font-bold">Organisation, first department and permission ceiling</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label class="@Label">Organisation name<input class="@Input" @bind="_draft.Organisation.Name" maxlength="250" /></label>
+                <label class="@Label">Dhivehi name<input class="@Input" @bind="_draft.Organisation.DhivehiName" dir="rtl" /></label>
+                <label class="@Label">Registration number<input class="@Input" @bind="_draft.Organisation.RegistrationNumber" maxlength="50" /></label>
+                <label class="@Label">Registration date<input class="@Input" type="date" @bind="_draft.Organisation.RegistrationDate" /></label>
+                <label class="@Label">Organisation type<select class="@Input" @bind="_draft.Organisation.TypeId"><option value="0">Select type</option>@foreach (var x in _options.OrganisationOptions.Types) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <label class="@Label">Country<select class="@Input" @bind="_draft.Organisation.CountryId"><option value="0">Select country</option>@foreach (var x in _options.OrganisationOptions.Countries) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <label class="@Label">Primary industry<select class="@Input" @bind="_draft.IndustryCode"><option value="">Select industry</option>@foreach (var x in _industries) { <option value="@x.Code">@x.Name</option> }</select></label>
+                <label class="@Label">First department<input class="@Input" @bind="_draft.DepartmentName" /></label>
+                <label class="@Label">Department type<select class="@Input" @bind="_draft.DepartmentTypeId"><option value="0">Select type</option>@foreach (var x in _options.OrganisationOptions.DepartmentTypes) { <option value="@x.Id">@x.Name</option> }</select></label>
+            </div>
+            <h3 class="text-xs font-bold">Organisation permissions</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 max-h-72 overflow-y-auto">@foreach (var p in _options.Permissions) { <label class="text-xs flex gap-2"><input type="checkbox" checked="@_draft.OrganisationPermissionIds.Contains(p.Id)" @onchange="() => Toggle(_draft.OrganisationPermissionIds, p.Id)" />@p.Name</label> }</div>
+        }
+        else if (_draft.CurrentStep == 1)
+        {
+            <h2 class="text-sm font-bold">First administrator identity and employment</h2>
+            <p class="text-xs text-slate-500">A new profile, active account and active job will be created in @_draft.DepartmentName. Identity is verified when this user signs in through OpenID Connect.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label class="@Label">ID / passport number<input class="@Input" @bind="_draft.IdentityNumber" maxlength="50" /></label>
+                <label class="@Label"><input type="checkbox" @bind="_draft.IsForeigner" /> Passport identity (foreign national)</label>
+                <label class="@Label">First name<input class="@Input" @bind="_draft.FirstName" /></label>
+                <label class="@Label">Middle name<input class="@Input" @bind="_draft.MiddleName" /></label>
+                <label class="@Label">Last name<input class="@Input" @bind="_draft.LastName" /></label>
+                <label class="@Label">Date of birth<input class="@Input" type="date" @bind="_draft.DateOfBirth" /></label>
+                <label class="@Label">Gender<select class="@Input" @bind="_draft.GenderTypeId"><option value="0">Select gender</option><option value="1">Male</option><option value="2">Female</option></select></label>
+                <label class="@Label">Nationality<select class="@Input" @bind="_draft.NationalityId"><option value="0">Select nationality</option>@foreach (var x in _options.OrganisationOptions.Countries) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <label class="@Label">Email<input class="@Input" type="email" @bind="_draft.Email" /></label>
+                <label class="@Label">Mobile<input class="@Input" @bind="_draft.Mobile" /></label>
+                <label class="@Label">Staff number<input class="@Input" @bind="_draft.EmployeeNumber" /></label>
+                <label class="@Label">Employment type<select class="@Input" @bind="_draft.JobTypeId"><option value="0">Select type</option>@foreach (var x in _options.OrganisationOptions.JobTypes) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <label class="@Label">Position catalogue<select class="@Input" @bind="_draft.PositionId"><option value="0">Select position</option>@foreach (var x in _options.Positions) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <label class="@Label">Or enter a custom position title<input class="@Input" @bind="_draft.PositionName" disabled="@(_draft.PositionId > 0)" maxlength="250" /></label>
+                <label class="@Label">Basic salary (MVR)<input class="@Input" type="number" min="0" step="0.01" @bind="_draft.BasicSalary" /></label>
+                <label class="@Label">Joining date<input class="@Input" type="date" @bind="_draft.JoinedDate" /></label>
+            </div>
+            <p class="text-xs">Default shift: Official Hours, 08:00–14:00, Sunday–Thursday, Indian/Maldives.</p>
+        }
+        else if (_draft.CurrentStep == 2)
+        {
+            <h2 class="text-sm font-bold">Administrator access</h2>
+            <label class="text-xs flex gap-2"><input type="checkbox" @bind="_draft.GrantAdminPortal" /> Grant Admin Portal access to @_draft.FirstName @_draft.LastName</label>
+            <p class="text-xs">Select Admin and the permissions the administrator may exercise. Only permissions enabled for this organisation are available.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 max-h-96 overflow-y-auto">@foreach (var p in _options.Permissions.Where(x => _draft.OrganisationPermissionIds.Contains(x.Id))) { <label class="text-xs flex gap-2"><input type="checkbox" checked="@_draft.AdministratorPermissionIds.Contains(p.Id)" @onchange="() => Toggle(_draft.AdministratorPermissionIds, p.Id)" />@p.Name</label> }</div>
+        }
+        else if (_draft.CurrentStep == 3)
+        {
+            <h2 class="text-sm font-bold">Organisation solution packs</h2>
+            @foreach (var pack in _packs) { <label class="flex gap-2 p-2 text-xs"><input type="checkbox" checked="@_draft.PackCodes.Contains(pack.PackCode)" @onchange="() => Toggle(_draft.PackCodes, pack.PackCode)" /><span><strong>@pack.PackName</strong><br />@pack.Description</span></label> }
+        }
+        else
+        {
+            <h2 class="text-sm font-bold">Review and activate</h2>
+            <p>@_draft.Organisation.Name · @_draft.IndustryCode · @_draft.DepartmentName</p>
+            <p>Administrator: @_draft.FirstName @_draft.LastName · @_draft.Email</p>
+            <p class="text-xs">Activation creates the organisation, first department, administrator account, active employment, position slot, default shift, permission grants and selected packs. The administrator completes local setup after signing in.</p>
+        }
+        </fieldset>
+        <div class="flex flex-wrap gap-2 mt-3">
+            @if (_draft.Status == "Draft")
+            {
+                <button type="button" disabled="@_busy" class="app-button app-button-secondary app-button-sm" @onclick="SaveAsync">Save Draft</button>
+                @if (_draft.CurrentStep < 4) { <button type="button" class="app-button app-button-primary app-button-sm" @onclick="NextAsync" disabled="@_busy">Save &amp; Next</button> }
+                else { <button type="button" disabled="@_busy" class="app-button app-button-primary app-button-sm" @onclick="ActivateAsync">Activate Tenant</button> }
+            }
+            else
+            {
+                <p role="status">Tenant created. Organisation #@_draft.Organisation.Id · Administrator #@_draft.AdministratorUserId. The administrator can sign in using their verified identity and complete organisation setup.</p>
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ActivateAsync" disabled="@_busy">Retry pack provisioning</button>
+            }
+        </div>
+        </div>
+    }
 </section>
+@code {
+    private static readonly string[] Steps = ["Organisation", "Administrator", "Administrator Access", "Solution Packs", "Review & Handover"];
+    private TenantOnboardingFlowDto _draft = new();
+    private TenantOnboardingOptionsDto? _options;
+    private List<TenantOnboardingFlowDto> _drafts = [];
+    private List<IndustryDto> _industries = [];
+    private List<SolutionPackDto> _packs = [];
+    private bool _loading = true, _busy, _fullWidth = true;
+    private string? _error;
+    private const string Label = "block text-xs font-medium text-slate-700 dark:text-slate-200 p-1";
+    private const string Input = "mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 text-xs text-slate-900 dark:text-slate-100";
+    protected override async Task OnInitializedAsync()
+    {
+        try { _options = await Api.GetTenantOptionsAsync(); _drafts = await Api.ListTenantDraftsAsync(); _industries = (await Api.ListIndustriesAsync()).ToList(); _packs = (await Api.ListSolutionPacksAsync()).ToList(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+    private void Resume(ChangeEventArgs e) => _draft = Guid.TryParse(e.Value?.ToString(), out var id) ? _drafts.Single(x => x.Id == id) : new();
+    private static void Toggle<T>(List<T> list, T value) { if (!list.Remove(value)) list.Add(value); }
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        try { _draft.AdministratorPermissionIds = _draft.AdministratorPermissionIds.Intersect(_draft.OrganisationPermissionIds).ToList(); _draft = await Api.SaveTenantDraftAsync(_draft); _drafts = await Api.ListTenantDraftsAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+    private async Task NextAsync() { var previous = _draft.CurrentStep; _draft.CurrentStep++; await SaveAsync(); if (_error is not null) _draft.CurrentStep = previous; }
+    private async Task ActivateAsync()
+    {
+        if (_draft.Status == "Draft") { await SaveAsync(); if (_error is not null) return; }
+        _busy = true; _error = null;
+        try { _draft = await Api.ActivateTenantAsync(_draft.Id); }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            try { _drafts = await Api.ListTenantDraftsAsync(); _draft = _drafts.FirstOrDefault(x => x.Id == _draft.Id) ?? _draft; }
+            catch (HttpRequestException) { }
+        }
+        finally { _busy = false; }
+    }
+}

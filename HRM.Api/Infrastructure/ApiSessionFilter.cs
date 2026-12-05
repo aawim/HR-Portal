@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
+using HRM.Models;
 namespace HRM.Api.Infrastructure;
 
 public sealed class ApiSessionFilter(IUserAccessService access) : IAsyncActionFilter
@@ -28,6 +30,24 @@ public sealed class ApiSessionFilter(IUserAccessService access) : IAsyncActionFi
             return;
         }
         var requirement = action?.MethodInfo.GetCustomAttribute<ApiPermissionAttribute>() ?? context.Controller.GetType().GetCustomAttribute<ApiPermissionAttribute>();
+        if (!allowsMissingEmployee && context.HttpContext.RequestServices.GetService<IDbContextFactory<HrmTeContext>>() is { } factory)
+        {
+            var actor = await access.GetContextAsync();
+            if (actor?.UserOrganisationId is int userOrg)
+            {
+                await using var db = await factory.CreateDbContextAsync(context.HttpContext.RequestAborted);
+                if (db.Model.FindEntityType(typeof(TenantOnboardingFlow)) is not null)
+                {
+                    var orgId = await db.UserOrganisations.Where(x => x.UserOrganisationID == userOrg).Select(x => x.BusinessEntityID).SingleOrDefaultAsync();
+                    var onboarding = await db.Set<TenantOnboardingFlow>().AsNoTracking().SingleOrDefaultAsync(x => x.OrganisationId == orgId);
+                    if (onboarding is not null && (onboarding.Status != "Activated" || onboarding.SetupCompletedAtUtc is null && onboarding.AdministratorUserId != actor.UserId))
+                    {
+                        context.Result = new ObjectResult(new ProblemDetails { Status = 403, Title = "Your organisation administrator must complete tenant setup before other staff can access this workspace." }) { StatusCode = 403 };
+                        return;
+                    }
+                }
+            }
+        }
         if (requirement is not null)
         {
             var actor = await access.GetContextAsync();

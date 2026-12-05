@@ -8,6 +8,7 @@ public sealed class AdminAccessGrantData
 {
     public bool IsSuperAdmin { get; set; }
     public bool CanManage { get; set; }
+    public bool CanDirectGrantAdmin { get; set; }
     public int OrganisationId { get; set; }
     public List<AdminAccessOption> Organisations { get; set; } = [];
     public List<AdminAccessAccount> Accounts { get; set; } = [];

@@ -1,0 +1,62 @@
+@page "/admin/setup"
+@using HRM.Components.Shared
+@using HRM.Components.Admin.Settings.Organisations
+@using HRM.Components.Admin.Settings.Users
+@using HRM.DTOs
+@using HRM.DTOs.Organisation
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject HRM.UI.Services.OrganisationProvisioningApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Organisation Setup - PeopleAxis</PageTitle>
+<section class="w-full min-w-0 p-2 space-y-3">
+    <PeopleAxisPageHeader Title="Organisation Setup" Subtitle="Review and save your organisation's operational settings before inviting other users." BadgeText="First administrator" />
+    @if (_error is not null) { <p role="alert">@_error</p> }
+    @if (_status is null) { <p role="status">Loading setup…</p> }
+    else if (!_status.Required) { <p>Organisation setup is complete.</p> }
+    else
+    {
+        <nav aria-label="Organisation setup steps" class="flex flex-wrap gap-2">
+            @for (var n = 0; n < Steps.Length; n++) { var index = n; <button class="app-button app-button-sm @(_step == index ? "app-button-primary" : "app-button-secondary")" @onclick="() => _step = index">@Steps[index].Label @(_status.CompletedSteps.Contains(Steps[index].Key) ? "(Reviewed)" : "")</button> }
+        </nav>
+        <p class="text-xs text-slate-500">Save changes using the editor below, then mark this step reviewed. User permissions are limited by the permission ceiling set by Super Admin.</p>
+        @if (_step == 0) { <OrganisationSettingsEditor InitialSection="Schedules" @key="_step" /> }
+        else if (_step == 1) { <OrganisationResources Kind="HRM.DTOs.Organisation.OrganisationResourceKind.Calendar" @key="_step" /> }
+        else if (_step == 2) { <OrganisationSettingsEditor InitialSection="Structure" @key="_step" /> }
+        else if (_step == 3) { <a href="/admin/my/workspace/onboarding" class="app-button app-button-secondary app-button-sm">Register &amp; Onboard Staff</a><UserSettingsEditor Tab="UserSettingsTab.Staff" @key="_step" /> }
+        else if (_step == 4) { <OrganisationSettingsEditor InitialSection="Groups" @key="_step" /> }
+        else if (_step == 5) { <UserSettingsEditor Tab="UserSettingsTab.Permissions" @key="_step" /> }
+        else { <AdminPortalAccess /> }
+        <div class="flex flex-wrap gap-2">
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ReviewAsync" disabled="@_busy">Mark Reviewed &amp; Next</button>
+            <button type="button" class="app-button app-button-primary app-button-sm" disabled="@(_busy || Steps.Any(x => !_status.CompletedSteps.Contains(x.Key)))" @onclick="CompleteAsync">Complete Organisation Setup</button>
+        </div>
+    }
+</section>
+@code {
+    private static readonly (string Key, string Label)[] Steps = [("shifts", "Official Shifts"), ("calendar", "Calendar"), ("departments", "Departments"), ("staff", "Staff"), ("groups", "Groups"), ("permissions", "User Permissions"), ("portal-access", "Admin Portal Access")];
+    private TenantSetupStatusDto? _status;
+    private int _step;
+    private bool _busy;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _status = await Api.GetTenantSetupAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task ReviewAsync()
+    {
+        _busy = true;
+        try { await Api.ReviewTenantSetupAsync(Steps[_step].Key); _status = await Api.GetTenantSetupAsync(); _step = Math.Min(_step + 1, Steps.Length - 1); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+    private async Task CompleteAsync()
+    {
+        _busy = true;
+        try { await Api.ReviewTenantSetupAsync("complete"); Navigation.NavigateTo("/admin", forceLoad: true); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

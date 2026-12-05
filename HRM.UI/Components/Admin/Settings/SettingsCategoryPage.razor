@@ -21,7 +21,7 @@
 @inject IUserAccessService UserAccess
 @rendermode RenderMode.InteractiveServer
 
-<PageTitle>@(ResolvedCategoryName == "org" ? "Organisation Workspace - Settings" : ResolvedCategoryName == "user" ? "User Workspace - Settings" : ResolvedCategoryName == "roles" ? "Roles & Access Workspace - Settings" : ResolvedCategoryName == "positions" ? "Positions & Pay Frameworks - Settings" : "Settings - HR Portal")</PageTitle>
+<PageTitle>@(ResolvedCategoryName == "org" ? "Organisation Workspace - Settings" : ResolvedCategoryName == "user" ? "User Workspace - Settings" : ResolvedCategoryName == "roles" ? "Roles & Access Workspace - Settings" : ResolvedCategoryName == "positions" ? "Positions & Pay Frameworks - Settings" : ResolvedCategoryName == "config" ? "Configurations Workspace - Settings" : "Settings - HR Portal")</PageTitle>
 
 <AuthorizeView>
     <Authorized>
@@ -35,13 +35,14 @@
                 You do not have permission to access this Settings category.
             </div>
         }
-        else if (ResolvedCategoryName is "org" or "user" or "roles" or "positions")
+        else if (ResolvedCategoryName is "org" or "user" or "roles" or "positions" or "config")
         {
             var workspaceTitle = ResolvedCategoryName switch
             {
                 "org" => "Organisation Workspace",
                 "user" => "User Workspace",
                 "positions" => "Positions & Pay Frameworks",
+                "config" => "Configurations Workspace",
                 _ => "Roles & Access Workspace"
             };
             var workspaceBadge = ResolvedCategoryName switch
@@ -49,6 +50,7 @@
                 "org" => "Organisation Settings",
                 "user" => "User Settings",
                 "positions" => "Position Settings",
+                "config" => "Configuration Settings",
                 _ => "Access Settings"
             };
             var workspaceSubtitle = ResolvedCategoryName switch
@@ -56,9 +58,10 @@
                 "org" => "Central management for organisation details, document centre, structure types, calendars, locations and permissions.",
                 "user" => "Central management for user accounts, roles, direct permissions, staff records and enrollment numbers.",
                 "positions" => "Manage active positions, pay frameworks, ranks, classifications, and position allowances.",
+                "config" => "Central management for work types, job types, request state transitions, approval flows and attendance clients.",
                 _ => "Central management for permissions, user groups, area map coverage and staff attribute access control."
             };
-            <!-- Enterprise Workspace Layout for /admin/settings/org, /user, /roles, and /positions -->
+            <!-- Enterprise Workspace Layout for /admin/settings/org, /user, /roles, /positions, and /config -->
             <section class="org-workspace-page w-full min-w-0 p-2 flex flex-col gap-3 text-slate-900 dark:text-slate-100">
                 <!-- Compact Header (no background/border) -->
                 <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">

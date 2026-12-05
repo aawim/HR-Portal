@@ -4,6 +4,7 @@ module.exports = {
     content: [
         "./HRM.UI/Components/**/*.{razor,cs}",
         "./HRM.UI/Helpers/**/*.cs",
+        "./HRM.UserGuide/**/*.{razor,cs}",
         "./HRM.Api/Views/**/*.cshtml",
     ],
     theme: {
