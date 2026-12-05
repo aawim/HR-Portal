@@ -56,6 +56,15 @@ public sealed class OrganisationEventDto
     public string? RowVersion { get; set; }
 }
 
+/// <summary>Personal renewal item displayed beside upcoming organisation events.</summary>
+public sealed class PersonalExpiryReminderDto
+{
+    public string Title { get; set; } = "";
+    public string Category { get; set; } = "Document";
+    public DateTime ExpiryDate { get; set; }
+    public string Url { get; set; } = "/profile";
+}
+
 public sealed class OrganisationEventAuditDto
 {
     public string Action { get; set; } = "";

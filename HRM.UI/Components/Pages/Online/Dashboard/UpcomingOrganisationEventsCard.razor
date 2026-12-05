@@ -6,11 +6,11 @@
         <div class="flex items-center gap-2">
             <span class="text-sm">📅</span>
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Upcoming Organisation Events
+                Events &amp; Reminders
             </h4>
         </div>
         <span class="rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 text-[10px] font-semibold">
-            @events.Count
+            @(events.Count + reminders.Count)
         </span>
     </div>
 
@@ -18,13 +18,24 @@
     {
         <p class="text-xs text-slate-400 italic py-1 text-center">Loading upcoming events…</p>
     }
-    else if (events.Count == 0)
+    else if (events.Count == 0 && reminders.Count == 0)
     {
-        <p class="text-xs text-slate-400 italic py-1 text-center">No upcoming organisation events scheduled.</p>
+        <p class="text-xs text-slate-400 italic py-1 text-center">No upcoming events or renewal reminders.</p>
     }
     else
     {
         <div class="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            @foreach (var reminder in reminders.Take(5))
+            {
+                var daysRemaining = (reminder.ExpiryDate.Date - DateTime.Today).Days;
+                <a href="@reminder.Url" class="block p-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/25 text-xs space-y-1 transition hover:border-amber-300 dark:hover:border-amber-700">
+                    <div class="flex items-start justify-between gap-1">
+                        <span class="font-bold text-slate-900 dark:text-slate-100">@reminder.Title</span>
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold @(daysRemaining < 0 ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")">@(daysRemaining < 0 ? "Expired" : daysRemaining == 0 ? "Expires today" : $"Expires in {daysRemaining} days")</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300"><span>⚠ @reminder.Category</span><span>Update required · @reminder.ExpiryDate.ToString("dd MMM yyyy")</span></div>
+                </a>
+            }
             @foreach (var ev in events.Take(5))
             {
                 var daysRemaining = (ev.StartDateTime.Date - DateTime.Today).Days;
@@ -72,6 +83,7 @@
 
 @code {
     private List<OrganisationEventDto> events = [];
+    private List<PersonalExpiryReminderDto> reminders = [];
     private bool busy;
 
     protected override async Task OnInitializedAsync()
@@ -80,10 +92,12 @@
         try
         {
             events = await EventService.ListAsync(DateTime.Today, DateTime.Today.AddMonths(3), null, "Published", null, null, true);
+            reminders = await EventService.ListMyExpiryRemindersAsync();
         }
         catch
         {
             events = [];
+            reminders = [];
         }
         finally
         {

@@ -132,6 +132,40 @@ public sealed class OrganisationEventService(IDbContextFactory<HrmTeContext> fac
         return (await q.OrderBy(x => x.StartDateTime).Take(500).ToListAsync()).Select(ToDto).ToList();
     }
 
+    public async Task<List<PersonalExpiryReminderDto>> ListMyExpiryRemindersAsync()
+    {
+        var context = await access.RequireContextAsync();
+        var org = await RequireViewerOrganisationAsync();
+        var person = context.IndividualId;
+        if (person <= 0) return [];
+
+        var today = DateTime.UtcNow.AddHours(5).Date;
+        var warningDate = today.AddDays(30);
+        await using var db = await factory.CreateDbContextAsync();
+        var reminders = new List<PersonalExpiryReminderDto>();
+
+        reminders.AddRange(await db.Idcards.AsNoTracking()
+            .Where(x => x.BusinessEntityId == person && x.ExpiryDate.HasValue && x.ExpiryDate.Value.Date <= warningDate)
+            .Select(x => new PersonalExpiryReminderDto { Title = "National ID card", Category = "Identity document", ExpiryDate = x.ExpiryDate!.Value, Url = "/profile" })
+            .ToListAsync());
+        reminders.AddRange(await db.Passports.AsNoTracking()
+            .Where(x => x.BusinessEntityId == person && x.ExpiryDate.HasValue && x.ExpiryDate.Value.Date <= warningDate)
+            .Select(x => new PersonalExpiryReminderDto { Title = "Passport", Category = "Identity document", ExpiryDate = x.ExpiryDate!.Value, Url = "/profile" })
+            .ToListAsync());
+        reminders.AddRange(await db.DmsDocuments.AsNoTracking()
+            .Where(x => x.OrganisationId == org && x.SubjectIndividualId == person && !x.IsDeleted &&
+                x.Status != "Disposed" && x.Status != "Revoked" && x.ExpiryDate.HasValue && x.ExpiryDate.Value.Date <= warningDate)
+            .Select(x => new PersonalExpiryReminderDto { Title = x.Title, Category = "Document", ExpiryDate = x.ExpiryDate!.Value, Url = "/profile" })
+            .ToListAsync());
+        reminders.AddRange(await db.JobLeaveTypes.AsNoTracking()
+            .Where(x => x.IsValid && x.EffectiveToDate.HasValue && x.EffectiveToDate.Value.Date <= warningDate &&
+                x.Job.IndividualID == person && x.Job.OrganisationID == org && x.Job.JobStateId == 4)
+            .Select(x => new PersonalExpiryReminderDto { Title = x.LeaveType.Name + " leave entitlement", Category = "Leave", ExpiryDate = x.EffectiveToDate!.Value, Url = "/online/leaves" })
+            .ToListAsync());
+
+        return reminders.OrderBy(x => x.ExpiryDate).ThenBy(x => x.Title).Take(20).ToList();
+    }
+
     private static async Task<OrganisationEvent> LoadAsync(HrmTeContext db, int org, int id, bool track) =>
         await (track ? db.OrganisationEvents : db.OrganisationEvents.AsNoTracking())
             .Include(x => x.Audiences).Include(x => x.Recurrence)

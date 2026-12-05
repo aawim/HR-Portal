@@ -10,6 +10,10 @@ public sealed class OrganisationEventsController(global::HRM.Services.Calendar.C
     public async Task<ActionResult<List<OrganisationEventDto>>> List([FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? category, [FromQuery] string? status, [FromQuery] string? impact, [FromQuery] int? structureId, [FromQuery] bool? upcomingOnly)
         => Ok(await service.ListAsync(from, to, category, status, impact, structureId, upcomingOnly));
 
+    [HttpGet("my-expiry-reminders")]
+    public async Task<ActionResult<List<PersonalExpiryReminderDto>>> MyExpiryReminders()
+        => Ok(await service.ListMyExpiryRemindersAsync());
+
     [HttpGet("get")]
     public async Task<ActionResult<OrganisationEventDto>> Get([FromQuery] int id) => Ok(await service.GetAsync(id));
 
