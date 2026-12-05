@@ -41,6 +41,23 @@ namespace HRM.Services
             bool canAccessAuditPortal = false,
             bool canAccessSuperAdminPortal = false)
         {
+            var nextIsAdmin = canAccessAdminPortal && IsAdminPortal;
+            var nextIsDev = canAccessDeveloperPortal && IsDeveloperPortal;
+            var nextIsAudit = canAccessAuditPortal && IsAuditPortal;
+            var nextIsSuper = canAccessSuperAdminPortal && IsSuperAdminPortal;
+
+            var changed =
+                CurrentOrganisationId != organisationId ||
+                !string.Equals(OrganisationName, organisationName, StringComparison.Ordinal) ||
+                CanAccessAdminPortal != canAccessAdminPortal ||
+                CanAccessDeveloperPortal != canAccessDeveloperPortal ||
+                CanAccessAuditPortal != canAccessAuditPortal ||
+                CanAccessSuperAdminPortal != canAccessSuperAdminPortal ||
+                IsAdminPortal != nextIsAdmin ||
+                IsDeveloperPortal != nextIsDev ||
+                IsAuditPortal != nextIsAudit ||
+                IsSuperAdminPortal != nextIsSuper;
+
             CurrentOrganisationId = organisationId;
             OrganisationName = organisationName;
             CanAccessAdminPortal = canAccessAdminPortal;
@@ -48,13 +65,19 @@ namespace HRM.Services
             CanAccessAuditPortal = canAccessAuditPortal;
             CanAccessSuperAdminPortal = canAccessSuperAdminPortal;
 
-            if (!canAccessAdminPortal) IsAdminPortal = false;
-            if (!canAccessDeveloperPortal) IsDeveloperPortal = false;
-            if (!canAccessAuditPortal) IsAuditPortal = false;
-            if (!canAccessSuperAdminPortal) IsSuperAdminPortal = false;
+            IsAdminPortal = nextIsAdmin;
+            IsDeveloperPortal = nextIsDev;
+            IsAuditPortal = nextIsAudit;
+            IsSuperAdminPortal = nextIsSuper;
 
-            CurrentContext = GetDefaultContext();
-            OnChange?.Invoke();
+            var nextContext = GetDefaultContext();
+            if (CurrentContext != nextContext)
+            {
+                CurrentContext = nextContext;
+                changed = true;
+            }
+
+            if (changed) OnChange?.Invoke();
         }
 
         private TransactionContext GetDefaultContext()
@@ -70,6 +93,8 @@ namespace HRM.Services
         {
             if (!CanAccessAdminPortal)
                 return;
+            if (IsAdminPortal && !IsDeveloperPortal && !IsAuditPortal && !IsSuperAdminPortal && CurrentContext == TransactionContext.Admin)
+                return;
 
             IsAdminPortal = true;
             IsDeveloperPortal = false;
@@ -81,6 +106,9 @@ namespace HRM.Services
 
         public void SwitchToEmployee()
         {
+            if (!IsAdminPortal && !IsDeveloperPortal && !IsAuditPortal && !IsSuperAdminPortal && CurrentContext == TransactionContext.Online)
+                return;
+
             IsAdminPortal = false;
             IsDeveloperPortal = false;
             IsAuditPortal = false;
@@ -92,6 +120,8 @@ namespace HRM.Services
         public void SwitchToDeveloper()
         {
             if (!CanAccessDeveloperPortal)
+                return;
+            if (!IsAdminPortal && IsDeveloperPortal && !IsAuditPortal && !IsSuperAdminPortal && CurrentContext == TransactionContext.Developer)
                 return;
 
             IsAdminPortal = false;
@@ -106,6 +136,8 @@ namespace HRM.Services
         {
             if (!CanAccessAuditPortal)
                 return;
+            if (!IsAdminPortal && !IsDeveloperPortal && IsAuditPortal && !IsSuperAdminPortal && CurrentContext == TransactionContext.Audit)
+                return;
 
             IsAdminPortal = false;
             IsDeveloperPortal = false;
@@ -118,6 +150,8 @@ namespace HRM.Services
         public void SwitchToSuperAdmin()
         {
             if (!CanAccessSuperAdminPortal)
+                return;
+            if (!IsAdminPortal && !IsDeveloperPortal && !IsAuditPortal && IsSuperAdminPortal && CurrentContext == TransactionContext.SuperAdmin)
                 return;
 
             IsAdminPortal = false;

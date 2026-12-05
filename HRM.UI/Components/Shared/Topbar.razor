@@ -139,7 +139,7 @@
 
     private string PortalBadgeLabel => CurrentPortalSegment switch
     {
-        "superadmin" => "SuperAdmin",
+        "superadmin" or "platform" => "SuperAdmin",
         "developer" => "Developer",
         "admin" => "Admin",
         "audit" => "Audit",
@@ -148,7 +148,7 @@
 
     private string PortalPillClass => CurrentPortalSegment switch
     {
-        "superadmin" => "bg-sky-50 border-sky-300 text-sky-900 dark:bg-sky-950/60 dark:border-sky-700 dark:text-sky-200",
+        "superadmin" or "platform" => "bg-sky-50 border-sky-300 text-sky-900 dark:bg-sky-950/60 dark:border-sky-700 dark:text-sky-200",
         "developer" => "bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/60 dark:border-amber-700 dark:text-amber-200",
         "admin" => "bg-teal-50 border-teal-200 text-teal-800 dark:bg-teal-950/60 dark:border-teal-800 dark:text-teal-200",
         "audit" => "bg-slate-100 border-slate-300 text-slate-700 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200",
@@ -157,7 +157,7 @@
 
     private string PortalDotClass => CurrentPortalSegment switch
     {
-        "superadmin" => "bg-sky-600",
+        "superadmin" or "platform" => "bg-sky-600",
         "developer" => "bg-amber-500",
         "admin" => "bg-teal-500",
         "audit" => "bg-slate-500",

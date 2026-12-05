@@ -580,13 +580,23 @@
     private void OnHelpdeskAvailabilityChanged()
     {
         if (_disposed) return;
-        _ = InvokeAsync(async () =>
+        _ = RefreshHelpdeskAvailabilitySafeAsync();
+    }
+
+    private async Task RefreshHelpdeskAvailabilitySafeAsync()
+    {
+        try
         {
             if (_disposed) return;
-            try { helpdeskAvailable = (await Helpdesk.GetAvailabilityAsync()).IsAvailable; }
-            catch { helpdeskAvailable = false; }
-            if (!_disposed) StateHasChanged();
-        });
+            var next = false;
+            try { next = (await Helpdesk.GetAvailabilityAsync()).IsAvailable; }
+            catch { next = false; }
+            if (_disposed) return;
+            helpdeskAvailable = next;
+            await InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
@@ -597,9 +607,31 @@
         if (!string.IsNullOrEmpty(active))
             collapsedGroups.Remove(active);
         if (canViewRecruitment && IsAdminPortal)
-            _ = InvokeAsync(RefreshPendingRecruitmentCountAsync);
+            _ = RefreshPendingRecruitmentSafeAsync();
         else
-            _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+            _ = SafeStateHasChangedAsync();
+    }
+
+    private async Task SafeStateHasChangedAsync()
+    {
+        try
+        {
+            if (!_disposed)
+                await InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task RefreshPendingRecruitmentSafeAsync()
+    {
+        try
+        {
+            if (_disposed) return;
+            await RefreshPendingRecruitmentCountAsync();
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private async Task RefreshPendingRecruitmentCountAsync()
@@ -610,7 +642,8 @@
             pendingRecruitmentCount = await RecruitmentApi.GetPendingScreeningCountAsync();
         }
         catch { }
-        if (!_disposed) StateHasChanged();
+        if (!_disposed)
+            await SafeStateHasChangedAsync();
     }
 
     private void EnsurePortalGroupsInitialized()
@@ -757,7 +790,8 @@
 
     private bool IsSuperAdminPortal =>
         new Uri(Navigation.Uri).AbsolutePath
-            .Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
+            .Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is string seg &&
+        (seg.Equals("superadmin", StringComparison.OrdinalIgnoreCase) || seg.Equals("platform", StringComparison.OrdinalIgnoreCase));
 
     private bool IsDeveloperPortal =>
         new Uri(Navigation.Uri).AbsolutePath

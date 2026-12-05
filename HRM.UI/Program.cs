@@ -23,7 +23,10 @@ builder.Services.AddAuthentication(BackendAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, BackendAuthenticationHandler>(BackendAuthenticationHandler.SchemeName, _ => { });
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(options => { options.Cookie.HttpOnly = true; options.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents(options =>
+{
+    options.DetailedErrors = builder.Environment.IsDevelopment();
+});
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.Configure<HRM.Core.DTOs.SaaS.BrandingOptions>(
     builder.Configuration.GetSection(HRM.Core.DTOs.SaaS.BrandingOptions.SectionName));

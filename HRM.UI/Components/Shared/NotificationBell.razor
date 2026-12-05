@@ -89,9 +89,16 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
+        if (!firstRender || disposed) return;
         await RefreshAsync();
-        if (!disposed) { StateHasChanged(); _ = WatchAsync(); }
+        if (disposed) return;
+        try
+        {
+            await InvokeAsync(() => { if (!disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { return; }
+        catch (TaskCanceledException) { return; }
+        if (!disposed) _ = WatchAsync();
     }
 
     private async Task WatchAsync()
@@ -99,8 +106,12 @@
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellation.Token))
-                await InvokeAsync(async () => { await RefreshAsync(); if (!disposed) StateHasChanged(); });
+            while (!disposed && await timer.WaitForNextTickAsync(cancellation.Token))
+            {
+                await RefreshAsync();
+                if (disposed) break;
+                await InvokeAsync(() => { if (!disposed) StateHasChanged(); });
+            }
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }

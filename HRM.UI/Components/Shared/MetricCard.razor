@@ -10,9 +10,9 @@
         }
     </div>
     <div class="pa-metric-value text-slate-900 dark:text-slate-100 truncate">@Value</div>
-    @if (!string.IsNullOrWhiteSpace(Hint))
+    @if (!string.IsNullOrWhiteSpace(EffectiveHint))
     {
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">@Hint</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">@EffectiveHint</p>
     }
 </article>
 
@@ -20,8 +20,11 @@
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter, EditorRequired] public string Value { get; set; } = "";
     [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
     [Parameter] public string? Icon { get; set; }
     [Parameter] public string Tone { get; set; } = "blue"; // blue | teal | emerald | amber | rose | slate
+
+    private string? EffectiveHint => !string.IsNullOrWhiteSpace(Hint) ? Hint : Subtitle;
 
     private string IconBgClass => Tone switch
     {

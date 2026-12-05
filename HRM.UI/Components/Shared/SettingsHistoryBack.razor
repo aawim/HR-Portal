@@ -42,7 +42,18 @@
     {
         if (_disposed) return;
         trail?.Visit(args.Location);
-        _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        _ = SafeStateHasChangedAsync();
+    }
+
+    private async Task SafeStateHasChangedAsync()
+    {
+        try
+        {
+            if (!_disposed)
+                await InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
     }
 
     public void Dispose()

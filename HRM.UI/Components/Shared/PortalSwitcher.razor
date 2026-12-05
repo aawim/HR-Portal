@@ -91,6 +91,7 @@ else if (HasAdminAccess)
     [Parameter] public bool CanAccessSuperAdminPortal { get; set; }
 
     private bool switching;
+    private bool _disposed;
 
     private bool HasAdminAccess => CanAccessAdminPortal && PortalContext.CanAccessAdminPortal;
     private bool HasDeveloperAccess => CanAccessDeveloperPortal && PortalContext.CanAccessDeveloperPortal;
@@ -156,7 +157,7 @@ else if (HasAdminAccess)
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault()?.ToLowerInvariant();
 
-        if (first == "superadmin")
+        if (first == "superadmin" || first == "platform")
             PortalContext.SwitchToSuperAdmin();
         else if (first == "developer")
             PortalContext.SwitchToDeveloper();
@@ -207,11 +208,24 @@ else if (HasAdminAccess)
 
     private void Refresh()
     {
-        InvokeAsync(StateHasChanged);
+        if (_disposed) return;
+        _ = RefreshSafeAsync();
+    }
+
+    private async Task RefreshSafeAsync()
+    {
+        try
+        {
+            if (!_disposed)
+                await InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
     }
 
     public void Dispose()
     {
+        _disposed = true;
         PortalContext.OnChange -= Refresh;
     }
 }

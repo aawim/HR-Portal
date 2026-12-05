@@ -127,7 +127,8 @@
         new Uri(uri).AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
 
     private bool IsSuperAdminPortal =>
-        FirstSegment(Navigation.Uri)?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
+        FirstSegment(Navigation.Uri) is string seg &&
+        (seg.Equals("superadmin", StringComparison.OrdinalIgnoreCase) || seg.Equals("platform", StringComparison.OrdinalIgnoreCase));
 
     private bool IsDeveloperPortal =>
         FirstSegment(Navigation.Uri)?.Equals("developer", StringComparison.OrdinalIgnoreCase) == true;
@@ -146,7 +147,7 @@
 
         var first = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         if (string.IsNullOrEmpty(first)) return TransactionContext.Online;
-        if (first.Equals("superadmin", StringComparison.OrdinalIgnoreCase)) return TransactionContext.SuperAdmin;
+        if (first.Equals("superadmin", StringComparison.OrdinalIgnoreCase) || first.Equals("platform", StringComparison.OrdinalIgnoreCase)) return TransactionContext.SuperAdmin;
         if (first.Equals("developer", StringComparison.OrdinalIgnoreCase)) return TransactionContext.Developer;
         if (first.Equals("admin", StringComparison.OrdinalIgnoreCase)) return TransactionContext.Admin;
         if (first.Equals("audit", StringComparison.OrdinalIgnoreCase)) return TransactionContext.Audit;
@@ -252,25 +253,46 @@
         }
 
         _lastAllowedUri = args.Location;
-        _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        _ = SafeStateHasChangedAsync();
     }
 
+    private async Task SafeStateHasChangedAsync()
+    {
+        try
+        {
+            if (!_disposed)
+                await InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    private string? _loadedAuthUserKey;
 
     protected override async Task OnParametersSetAsync()
     {
         var version = ++_accessLoadVersion;
         _checkingAccess = _session == null;
         var authentication = await (AuthenticationState ?? AuthenticationProvider.GetAuthenticationStateAsync());
-        if (version != _accessLoadVersion) return;
+        if (_disposed || version != _accessLoadVersion) return;
         _isAuthenticated = authentication.User.Identity?.IsAuthenticated == true;
-        // Register the eFaas identity as an Individual even when HRM access is not enabled.
-        // This does not create a User, employment record, or permission grant.
-        var session = _isAuthenticated ? await UserContext.GetSessionAsync() : null;
-        if (version != _accessLoadVersion) return;
-        if (_isAuthenticated && session == null)
-            await EmployeeContext.GetCurrentAsync();
-        if (version != _accessLoadVersion) return;
-        _session = session;
+        var authKey = _isAuthenticated
+            ? (authentication.User.FindFirst("idnumber")?.Value ?? authentication.User.Identity?.Name ?? "auth")
+            : "anon";
+
+        if (!string.Equals(_loadedAuthUserKey, authKey, StringComparison.Ordinal) || (_isAuthenticated && _session is null))
+        {
+            // Register the eFaas identity as an Individual even when HRM access is not enabled.
+            // This does not create a User, employment record, or permission grant.
+            var session = _isAuthenticated ? await UserContext.GetSessionAsync() : null;
+            if (_disposed || version != _accessLoadVersion) return;
+            if (_isAuthenticated && session == null)
+                await EmployeeContext.GetCurrentAsync();
+            if (_disposed || version != _accessLoadVersion) return;
+            _session = session;
+            _loadedAuthUserKey = authKey;
+        }
+
         PortalContext.Initialize(_session?.OrganisationId, _session?.OrganisationName ?? "",
             _session?.CanAccessAdminPortal == true,
             _session?.CanAccessDeveloperPortal == true,
@@ -318,6 +340,7 @@
         try
         {
             var theme = await SettingsApi.GetActiveThemeAsync();
+            if (_disposed) return;
             if (theme is not null)
             {
                 var tokens = new Dictionary<string, string>
@@ -339,9 +362,11 @@
                 await JS.InvokeVoidAsync("hrmTheme.applyTenantTokens", tokens);
             }
 
+            if (_disposed) return;
             var settings = await SettingsApi.GetEffectiveSettingsAsync();
             foreach (var s in settings)
             {
+                if (_disposed) return;
                 if (s.Key == "appearance.mode")
                     await JS.InvokeVoidAsync("hrmTheme.set", s.EffectiveValue.ToLowerInvariant());
                 else if (s.Key == "appearance.density")

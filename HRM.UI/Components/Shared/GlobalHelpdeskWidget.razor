@@ -506,11 +506,21 @@
 
     private void HandleAvailabilityChanged()
     {
-        _ = InvokeAsync(async () =>
+        if (disposed) return;
+        _ = HandleAvailabilityChangedSafeAsync();
+    }
+
+    private async Task HandleAvailabilityChangedSafeAsync()
+    {
+        try
         {
+            if (disposed) return;
             await CheckAvailabilityAsync();
-            StateHasChanged();
-        });
+            if (!disposed)
+                await InvokeAsync(() => { if (!disposed) StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+        catch (TaskCanceledException) { }
     }
 
     private async Task CheckAvailabilityAsync()
@@ -538,12 +548,7 @@
         {
             CloseWidget();
         }
-        _ = InvokeAsync(async () =>
-        {
-            if (disposed) return;
-            await CheckAvailabilityAsync();
-            if (!disposed) StateHasChanged();
-        });
+        _ = HandleAvailabilityChangedSafeAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -806,7 +811,7 @@
                                 activeTicket = await Helpdesk.GetTicketAsync(activeTicket.Ticket.Id);
                                 if (activeTicket.Messages.Count > prev) scroll = true;
                             }
-                            StateHasChanged();
+                            if (!disposed) StateHasChanged();
                         }
                         catch { }
                     });
