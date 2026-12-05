@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace HRM.Api.UnitTests;
@@ -22,6 +23,9 @@ public sealed class ProductionResilienceTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
+        // A readiness probe must be testable without requiring permission to write to
+        // the host Windows Event Log when its intentionally-invalid SQL check fails.
+        builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Resilience:RateLimiting:Enabled"] = "true",
