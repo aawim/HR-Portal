@@ -1,0 +1,39 @@
+@* Displays upgrade guidance when a subscription feature entitlement is not enabled, without exposing restricted data. *@
+<section role="region" aria-label="Subscription feature notice"
+         class="rounded-2xl border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/30 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div class="flex items-start gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+            <AppIcon Name="CreditCard" Class="text-lg" />
+        </div>
+        <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@Title</h2>
+                @if (!string.IsNullOrWhiteSpace(RequiredEdition))
+                {
+                    <span class="rounded-full bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-0.5 text-[10px] font-semibold">
+                        @RequiredEdition
+                    </span>
+                }
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300">@Message</p>
+            @if (!string.IsNullOrWhiteSpace(FeatureKey))
+            {
+                <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Entitlement key: @FeatureKey</p>
+            }
+        </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+        <a href="@UpgradeHref" class="app-button app-button-primary app-button-sm">
+            <AppIcon Name="Sparkles" Class="text-xs" />
+            <span>View Plans</span>
+        </a>
+    </div>
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Feature available on an upgraded PeopleAxis plan";
+    [Parameter] public string Message { get; set; } = "Your organisation's current subscription does not include this capability. Contact your Tenant Owner or review available editions to enable it.";
+    [Parameter] public string? FeatureKey { get; set; }
+    [Parameter] public string? RequiredEdition { get; set; }
+    [Parameter] public string UpgradeHref { get; set; } = "/admin/settings/subscription";
+}

@@ -21,7 +21,7 @@
 @inject IJSRuntime JS
 @inject HRM.Services.Contracts.OrganisationSettingsServiceContracts.IOperations OrgSettings
 
-<PageTitle>SuperAdmin Portal - GHR Platform</PageTitle>
+<PageTitle>SuperAdmin Portal - PeopleAxis</PageTitle>
 
 <AuthorizeView>
     <Authorized>
@@ -157,6 +157,10 @@
                             </div>
                         </div>
                     }
+                    else if (activeTab is "tenants" or "subscriptions")
+                    {
+                        <PlatformSaaSManagementPanel />
+                    }
                     else if (activeTab == "organisations")
                     {
                         <OrganisationSettingsEditor HideHeader="true" />
@@ -261,8 +265,10 @@
 
     private static readonly TabItem[] Tabs =
     [
-        new("overview", "Overview", "home"),
-        new("organisations", "Organisation Onboarding", "corporate_fare"),
+        new("overview", "Overview", "LayoutDashboard"),
+        new("tenants", "Tenants & SaaS", "corporate_fare"),
+        new("subscriptions", "Plans & Billing", "CreditCard"),
+        new("organisations", "Organisation Onboarding", "Network"),
         new("permissions", "Organisation Permissions", "bi-key"),
         new("portal-access", "Portal Access", "bi-shield-lock"),
         new("staff", "Cross-Org Staff & Users", "users"),
@@ -276,7 +282,9 @@
 
     private static readonly OverviewCard[] OverviewCards =
     [
-        new("organisations", "corporate_fare", "Organisation Onboarding", "Create and onboard organisations, configure hierarchy, locations, contacts, teams, supervisors, and organisation staff."),
+        new("tenants", "corporate_fare", "Tenants & SaaS Metrics", "Monitor tenant growth, active/trial subscriptions, MRR/ARR, invoices, and audited support access grants."),
+        new("subscriptions", "CreditCard", "Plans & Feature Entitlements", "Configure PeopleAxis commercial editions (Essentials, Professional, Business, Enterprise), pricing, and feature entitlements."),
+        new("organisations", "Network", "Organisation Onboarding", "Create and onboard organisations, configure hierarchy, locations, contacts, teams, supervisors, and organisation staff."),
         new("permissions", "bi-key", "Organisation Permissions", "Enable or restrict module and feature permissions for each organisation across the platform."),
         new("portal-access", "bi-shield-lock", "Portal Access", "Grant or revoke Admin, Developer, and SuperAdmin portal access one portal at a time for each user."),
         new("staff", "users", "Cross-Org Staff & Users", "Manage user accounts, permissions, enrollment numbers, and cross-organisation staff records."),

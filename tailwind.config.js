@@ -10,8 +10,31 @@ module.exports = {
         extend: {
             fontFamily: {
                 sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
+                dhivehi: ['MV Waheed', 'Faruma', 'Noto Sans Thaana', 'Inter', 'sans-serif'],
             },
             colors: {
+                // PeopleAxis Enterprise Brand & Semantic Tokens
+                brand: {
+                    navy: 'var(--pa-brand-navy, #101D36)',
+                    primary: 'var(--pa-primary, #2563EB)',
+                    hover: 'var(--pa-primary-hover, #1D4ED8)',
+                    accent: 'var(--pa-accent, #60A5FA)',
+                    teal: 'var(--pa-secondary, #0D9488)',
+                    light: 'var(--pa-light-blue, #DBEAFE)',
+                },
+                surface: {
+                    page: 'var(--app-page-bg, #F8FAFC)',
+                    card: 'var(--app-surface-bg, #FFFFFF)',
+                    secondary: 'var(--pa-surface-secondary, #F1F5F9)',
+                    elevated: 'var(--app-elevated-bg, #FFFFFF)',
+                },
+                semantic: {
+                    success: 'var(--pa-success, #16A34A)',
+                    warning: 'var(--pa-warning, #D97706)',
+                    error: 'var(--pa-error, #DC2626)',
+                    info: 'var(--pa-info, #0284C7)',
+                    neutral: 'var(--pa-neutral, #64748B)',
+                },
                 // Corporate Blue Theme
                 primary: {
                     50: '#eff6ff',

@@ -1,56 +1,114 @@
 :root {
     color-scheme: light;
-    --app-page-bg: #f8fafc;
-    --app-bg: #ffffff;
-    --app-surface-bg: #ffffff;
-    --app-surface-color: #ffffff;
-    --app-text: #0f172a;
-    --app-border-color: #e2e8f0;
-    --app-border-subtle: #f1f5f9;
-    --app-input-bg: #ffffff;
-    --app-input-text: #0f172a;
-    --app-input-border: #cbd5e1;
-    --app-table-header-bg: #f8fafc;
+    /* PeopleAxis Primary Brand Tokens */
+    --pa-brand-navy: #101D36;
+    --pa-primary: #2563EB;
+    --pa-primary-hover: #1D4ED8;
+    --pa-accent: #60A5FA;
+    --pa-secondary: #0D9488;
+    --pa-light-blue: #DBEAFE;
+    /* PeopleAxis Neutral Tokens */
+    --pa-surface-secondary: #F1F5F9;
+    --pa-text-primary: #0F172A;
+    --pa-text-secondary: #475569;
+    --pa-text-muted: #64748B;
+    /* PeopleAxis Semantic Tokens */
+    --pa-success: #16A34A;
+    --pa-warning: #D97706;
+    --pa-error: #DC2626;
+    --pa-info: #0284C7;
+    --pa-neutral: #64748B;
+    /* Tenant Override Hooks (isolated per tenant) */
+    --pa-tenant-primary: var(--pa-primary);
+    --pa-tenant-secondary: var(--pa-secondary);
+    --pa-tenant-accent: var(--pa-accent);
+    /* Application Surface Tokens */
+    --app-page-bg: #F8FAFC;
+    --app-bg: #FFFFFF;
+    --app-surface-bg: #FFFFFF;
+    --app-surface-color: #FFFFFF;
+    --app-text: #0F172A;
+    --app-border-color: #E2E8F0;
+    --app-border-subtle: #F1F5F9;
+    --app-input-bg: #FFFFFF;
+    --app-input-text: #0F172A;
+    --app-input-border: #CBD5E1;
+    --app-table-header-bg: #F8FAFC;
     --app-table-header-text: #475569;
-    --app-table-row-hover: #f8fafc;
-    --app-muted-text: #64748b;
-    --app-elevated-bg: #ffffff;
+    --app-table-row-hover: #F8FAFC;
+    --app-muted-text: #64748B;
+    --app-elevated-bg: #FFFFFF;
     --app-overlay: rgb(15 23 42 / .48);
-    --app-focus-ring: #2563eb;
-    --app-danger-bg: #fff1f2;
-    --app-danger-text: #9f1239;
-    --select-bg: #ffffff; --select-text: #0f172a; --select-muted: #64748b;
-    --select-popup-bg: #ffffff; --select-hover: #f1f5f9;
-    --select-selected-bg: #dbeafe; --select-selected-text: #1e3a8a;
-    --app-scrollbar-track: #f1f5f9;
-    --app-scrollbar-thumb: #94a3b8;
-    --app-scrollbar-thumb-hover: #64748b;
+    --app-focus-ring: #2563EB;
+    --app-danger-bg: #FFF1F2;
+    --app-danger-text: #9F1239;
+    --select-bg: #FFFFFF; --select-text: #0F172A; --select-muted: #64748B;
+    --select-popup-bg: #FFFFFF; --select-hover: #F1F5F9;
+    --select-selected-bg: #DBEAFE; --select-selected-text: #1E3A8A;
+    --app-scrollbar-track: #F1F5F9;
+    --app-scrollbar-thumb: #94A3B8;
+    --app-scrollbar-thumb-hover: #64748B;
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --app-page-bg: #0f172a;
-    --app-bg: #0f172a;
-    --app-surface-bg: #1e293b;
-    --app-surface-color: #111c2e;
-    --app-text: #e2e8f0;
-    --app-border-color: #3b4b63;
-    --app-border-subtle: #2d3d52;
-    --app-input-bg: #111c2e;
-    --app-input-text: #e2e8f0;
-    --app-input-border: #52627a;
-    --app-table-header-bg: #182438;
-    --app-table-header-text: #cbd5e1;
-    --app-table-row-hover: #334155;
-    --app-muted-text: #b6c4d6;
-    --app-elevated-bg: #1e293b;
-    --app-overlay: rgb(2 6 23 / .72);
-    --app-focus-ring: #93c5fd;
+    /* PeopleAxis Dark Theme Tokens */
+    --pa-surface-secondary: #1E293B;
+    --pa-text-primary: #F8FAFC;
+    --pa-text-secondary: #CBD5E1;
+    --pa-text-muted: #94A3B8;
+    --pa-primary: #60A5FA;
+    --pa-primary-hover: #3B82F6;
+    /* Application Dark Surfaces */
+    --app-page-bg: #0B1220;
+    --app-bg: #0F172A;
+    --app-surface-bg: #0F172A;
+    --app-surface-color: #0F172A;
+    --app-text: #F8FAFC;
+    --app-border-color: #334155;
+    --app-border-subtle: #1E293B;
+    --app-input-bg: #0F172A;
+    --app-input-text: #F8FAFC;
+    --app-input-border: #475569;
+    --app-table-header-bg: #1E293B;
+    --app-table-header-text: #CBD5E1;
+    --app-table-row-hover: #1E293B;
+    --app-muted-text: #CBD5E1;
+    --app-elevated-bg: #1E293B;
+    --app-overlay: rgb(2 6 23 / .76);
+    --app-focus-ring: #60A5FA;
     --app-danger-bg: #512735;
-    --app-danger-text: #fecdd3;
-    --app-toast-bg: #1e293b; --app-toast-text: #f1f5f9; --app-toast-muted: #cbd5e1; --app-toast-hover: #334155;
-    --app-scrollbar-track: #172033;
-    --app-scrollbar-thumb: #52627a;
-    --app-scrollbar-thumb-hover: #71819a;
+    --app-danger-text: #FECDD3;
+    --app-toast-bg: #1E293B; --app-toast-text: #F8FAFC; --app-toast-muted: #CBD5E1; --app-toast-hover: #334155;
+    --app-scrollbar-track: #0F172A;
+    --app-scrollbar-thumb: #475569;
+    --app-scrollbar-thumb-hover: #64748B;
+}
+:root[data-contrast="high"] {
+    --app-border-color: #0F172A;
+    --app-input-border: #0F172A;
+    --app-muted-text: #1E293B;
+    --app-focus-ring: #1D4ED8;
+}
+:root[data-theme="dark"][data-contrast="high"] {
+    --app-border-color: #E2E8F0;
+    --app-input-border: #E2E8F0;
+    --app-muted-text: #F8FAFC;
+    --app-focus-ring: #93C5FD;
+}
+
+/* PeopleAxis Enterprise Typography Hierarchy */
+.pa-metric-value { font-size: clamp(1.75rem, 2vw, 2rem); line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
+.pa-page-title { font-size: 1.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.pa-section-heading { font-size: 1.0625rem; line-height: 1.35; font-weight: 600; }
+.pa-card-heading { font-size: 0.9375rem; line-height: 1.35; font-weight: 600; }
+.pa-body { font-size: 0.875rem; line-height: 1.5; }
+.pa-table-text { font-size: 0.8125rem; line-height: 1.4; }
+.pa-meta-label { font-size: 0.75rem; line-height: 1.35; color: var(--app-muted-text); }
+
+/* Right-to-Left (Dhivehi / Arabic) compatibility */
+[dir="rtl"] .pa-rtl-flip { transform: scaleX(-1); }
+.font-dhivehi, [lang="dv"], [lang="ar"] {
+    font-family: "MV Waheed", "Faruma", "Noto Sans Thaana", "Inter", sans-serif;
 }
 
 /* Compact, theme-aware scrollbars for the full application. */

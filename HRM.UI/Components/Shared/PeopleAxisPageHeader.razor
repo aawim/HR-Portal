@@ -1,0 +1,56 @@
+@* Standardised PeopleAxis compact, transparent, borderless page header per UI_DESIGN_STANDARD.md *@
+<header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+    <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+            @if (!string.IsNullOrWhiteSpace(Icon))
+            {
+                <AppIcon Name="@Icon" Class="text-base text-blue-600 dark:text-blue-400" />
+            }
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">@Title</h1>
+            @if (!string.IsNullOrWhiteSpace(BadgeText))
+            {
+                <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold @BadgeCssClass">
+                    <span class="h-1.5 w-1.5 rounded-full @BadgeDotClass"></span>
+                    @BadgeText
+                </span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <p class="text-xs text-slate-500 dark:text-slate-400">@Subtitle</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="flex flex-wrap items-center gap-1.5">
+            @Actions
+        </div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? BadgeText { get; set; }
+    [Parameter] public string BadgeTone { get; set; } = "teal"; // teal | blue | sky | amber | slate
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private string BadgeCssClass => BadgeTone switch
+    {
+        "blue" => "bg-blue-50 dark:bg-blue-950/60 border-blue-200/80 dark:border-blue-800 text-blue-700 dark:text-blue-300",
+        "sky" => "bg-sky-50 dark:bg-sky-950/60 border-sky-300/80 dark:border-sky-700 text-sky-900 dark:text-sky-200",
+        "amber" => "bg-amber-50 dark:bg-amber-950/60 border-amber-200/80 dark:border-amber-800 text-amber-800 dark:text-amber-300",
+        "slate" => "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300",
+        _ => "bg-teal-50 dark:bg-teal-950/60 border-teal-200/80 dark:border-teal-800 text-teal-700 dark:text-teal-300"
+    };
+
+    private string BadgeDotClass => BadgeTone switch
+    {
+        "blue" => "bg-blue-500",
+        "sky" => "bg-sky-600",
+        "amber" => "bg-amber-500",
+        "slate" => "bg-slate-500",
+        _ => "bg-teal-500"
+    };
+}

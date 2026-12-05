@@ -88,6 +88,19 @@ builder.Logging.AddDebug();
 builder.Logging.AddConsole();
 builder.Services.AddSingleton<IErrorLogStore>(sp => new SqlErrorLogStore(builder.Configuration, sp.GetService<ILogger<SqlErrorLogStore>>(), errorLogsConnection));
 builder.Services.AddHrmErrorLogging("HRM.Api");
+builder.Services.Configure<HRM.Core.DTOs.SaaS.BrandingOptions>(
+    builder.Configuration.GetSection(HRM.Core.DTOs.SaaS.BrandingOptions.SectionName));
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IThemeService, HRM.Application.Services.SaaS.ThemeService>();
+builder.Services.AddSingleton<HRM.Application.Services.SaaS.PeopleAxisSaaSService>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IBrandingService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.ISubscriptionService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IFeatureEntitlementService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IUsageMeteringService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.ITenantLimitService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.ITenantOnboardingService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IPlatformAdminService>(sp => sp.GetRequiredService<HRM.Application.Services.SaaS.PeopleAxisSaaSService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.IPaymentGateway, HRM.Application.Services.SaaS.ManualInvoicePaymentGateway>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.SaaS.ICommercialAuthProviderRegistry, HRM.Application.Services.SaaS.CommercialAuthProviderRegistry>();
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {

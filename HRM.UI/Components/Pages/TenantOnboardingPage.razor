@@ -1,0 +1,303 @@
+@page "/onboarding"
+@page "/onboarding/{SessionId:guid}"
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.SaaS
+@using HRM.Application.Interfaces.SaaS
+@rendermode InteractiveServer
+
+@inject ITenantOnboardingService OnboardingService
+@inject ISubscriptionService SubscriptionService
+@inject IBrandingService BrandingService
+
+<PageTitle>Tenant Onboarding - @BrandingService.GetPlatformBranding().ProductName</PageTitle>
+
+<div class="mx-auto max-w-5xl p-3 flex flex-col gap-4">
+    <PeopleAxisPageHeader Title="PeopleAxis Tenant Onboarding"
+                          Subtitle="Configure your organisation, subscription edition, jurisdiction, and workspace defaults in 14 guided steps."
+                          Icon="Sparkles"
+                          BadgeText="@($"Step {_session.CurrentStep} of {_session.TotalSteps}")"
+                          BadgeTone="blue">
+        <Actions>
+            <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Session: @_session.SessionId.ToString("N")[..8]</span>
+        </Actions>
+    </PeopleAxisPageHeader>
+
+    <!-- Progress Bar -->
+    <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-800 dark:text-slate-100">@StepTitles[_session.CurrentStep - 1]</span>
+            <span class="text-slate-500 dark:text-slate-400">@($"{(int)Math.Round(_session.CurrentStep * 100.0 / _session.TotalSteps)}% complete")</span>
+        </div>
+        <div class="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full bg-blue-600 transition-all duration-300"
+                 style="width: @($"{Math.Round(_session.CurrentStep * 100.0 / _session.TotalSteps)}%")"></div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+            @_statusMessage
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 p-3 text-xs text-rose-800 dark:text-rose-200">
+            @_errorMessage
+        </div>
+    }
+
+    <!-- Step Body -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
+        @switch (_session.CurrentStep)
+        {
+            case 1:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">1. Create Customer Account</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Work Email (Tenant Owner)</label>
+                        <input type="email" @bind="_session.AdminEmail" placeholder="owner@company.example" class="w-full" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Estimated Active Employees</label>
+                        <input type="number" min="1" @bind="_session.EstimatedEmployees" class="w-full" />
+                    </div>
+                </div>
+                break;
+
+            case 2:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">2. Enter Company Information</h2>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Organisation / Legal Company Name</label>
+                    <input type="text" @bind="_session.CompanyName" placeholder="e.g. Horizon Resorts Group Pvt Ltd" class="w-full" />
+                </div>
+                break;
+
+            case 3:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">3. Select Country &amp; Jurisdiction</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Country Code</label>
+                        <select @bind="_session.CountryCode" class="w-full">
+                            <option value="MV">Maldives (MV)</option>
+                            <option value="SG">Singapore (SG)</option>
+                            <option value="AE">United Arab Emirates (AE)</option>
+                            <option value="GB">United Kingdom (GB)</option>
+                            <option value="US">United States (US)</option>
+                            <option value="AU">Australia (AU)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Payroll &amp; Statutory Policy Profile</label>
+                        <select @bind="_session.JurisdictionProfile" class="w-full">
+                            <option value="StandardCommercial">Standard Commercial Enterprise</option>
+                            <option value="MaldivesPrivateSector">Maldives Private Sector (Employment Act)</option>
+                            <option value="HospitalityResort">Hospitality &amp; Resort Multi-Shift</option>
+                            <option value="InternationalMultiJurisdiction">International Multi-Jurisdiction</option>
+                            <option value="MaldivesCivilServiceOptional">Maldives Civil Service (Optional Authorised Profile)</option>
+                        </select>
+                    </div>
+                </div>
+                break;
+
+            case 4:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">4. Select Subscription Plan</h2>
+                <div class="flex items-center gap-2 mb-2">
+                    <button type="button" class="app-button app-button-sm @(_session.BillingCycle == BillingCycle.Monthly ? "app-button-primary" : "app-button-neutral")"
+                            @onclick="() => _session.BillingCycle = BillingCycle.Monthly">Monthly</button>
+                    <button type="button" class="app-button app-button-sm @(_session.BillingCycle == BillingCycle.Annual ? "app-button-primary" : "app-button-neutral")"
+                            @onclick="() => _session.BillingCycle = BillingCycle.Annual">Annual</button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    @foreach (var plan in _plans)
+                    {
+                        var selected = _session.SelectedPlanCode.Equals(plan.PlanCode, StringComparison.OrdinalIgnoreCase);
+                        var estMonthly = SubscriptionService.CalculateMonthlyRecurringAmount(plan, _session.BillingCycle, _session.EstimatedEmployees, 0m);
+                        <button type="button" @onclick="() => _session.SelectedPlanCode = plan.PlanCode"
+                                class="text-left rounded-xl border p-3.5 transition @(selected ? "border-blue-600 bg-blue-50/60 dark:bg-blue-950/40 ring-1 ring-blue-600" : "border-slate-200 dark:border-slate-700 hover:border-slate-300")">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-sm font-bold text-slate-900 dark:text-slate-100">@plan.Name</span>
+                                <span class="text-xs font-semibold text-blue-700 dark:text-blue-300">@plan.CurrencyCode @estMonthly.ToString("N2")/mo</span>
+                            </div>
+                            <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">@plan.Description</p>
+                            <p class="mt-2 text-[11px] text-slate-500">
+                                Trial: @plan.TrialDays days &middot; Max Orgs: @(plan.MaxOrganisations == 0 ? "Unlimited" : plan.MaxOrganisations) &middot; Features: @plan.Features.Count
+                            </p>
+                        </button>
+                    }
+                </div>
+                break;
+
+            case 7:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">7. Configure Timezone &amp; Currency</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Timezone</label>
+                        <input type="text" @bind="_session.TimeZoneId" class="w-full" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Default Currency</label>
+                        <select @bind="_session.CurrencyCode" class="w-full">
+                            <option value="USD">USD</option>
+                            <option value="MVR">MVR</option>
+                            <option value="EUR">EUR</option>
+                            <option value="GBP">GBP</option>
+                            <option value="SGD">SGD</option>
+                            <option value="AED">AED</option>
+                        </select>
+                    </div>
+                </div>
+                break;
+
+            case 8:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">8. Configure Working Week &amp; Holidays</h2>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">Standard Working Week</label>
+                    <select @bind="_session.WorkingWeekPattern" class="w-full">
+                        <option value="Sun-Thu">Sunday – Thursday</option>
+                        <option value="Mon-Fri">Monday – Friday</option>
+                        <option value="Sat-Thu">Saturday – Thursday (6-day)</option>
+                        <option value="Shift24x7">24/7 Hospitality &amp; Operations Shifts</option>
+                    </select>
+                </div>
+                break;
+
+            case 13:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">13. Review Configuration</h2>
+                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Company</dt><dd class="font-semibold">@_session.CompanyName</dd></div>
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Owner Email</dt><dd class="font-semibold">@_session.AdminEmail</dd></div>
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Edition &amp; Cycle</dt><dd class="font-semibold">@_session.SelectedPlanCode (@_session.BillingCycle)</dd></div>
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Jurisdiction</dt><dd class="font-semibold">@_session.JurisdictionProfile (@_session.CountryCode)</dd></div>
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Timezone / Currency</dt><dd class="font-semibold">@_session.TimeZoneId / @_session.CurrencyCode</dd></div>
+                    <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><dt class="text-slate-500">Working Week</dt><dd class="font-semibold">@_session.WorkingWeekPattern</dd></div>
+                </dl>
+                break;
+
+            case 14:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">14. Activate Tenant</h2>
+                @if (_session.Status == "Activated")
+                {
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-4 space-y-2">
+                        <p class="text-sm font-bold text-emerald-800 dark:text-emerald-200">Tenant Provisioned Successfully</p>
+                        <p class="text-xs text-emerald-700 dark:text-emerald-300">
+                            Tenant ID: <strong>@_session.ProvisionedTenantId</strong> &middot; Edition: <strong>@_session.SelectedPlanCode</strong>
+                        </p>
+                        <a href="/superadmin/tenants" class="app-button app-button-primary app-button-sm">Open Platform Tenants</a>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                        Activate your PeopleAxis tenant trial immediately, or submit for enterprise invoice &amp; manual approval.
+                        Paid subscriptions are never activated without a verified payment event or authorised manual approval.
+                    </p>
+                    <button type="button" class="app-button app-button-primary app-button-sm" @onclick="ActivateAsync">
+                        <AppIcon Name="check_circle" Class="text-xs" />
+                        <span>Activate PeopleAxis Trial</span>
+                    </button>
+                }
+                break;
+
+            default:
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">@_session.CurrentStep. @StepTitles[_session.CurrentStep - 1]</h2>
+                <p class="text-xs text-slate-600 dark:text-slate-300">
+                    Optional configuration step — you can configure these settings now or complete them later from your PeopleAxis Admin Portal.
+                </p>
+                break;
+        }
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" class="app-button app-button-neutral app-button-sm" disabled="@(_session.CurrentStep <= 1)" @onclick="PreviousStepAsync">
+                Previous
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="SaveProgressAsync">
+                    Save &amp; Resume Later
+                </button>
+                @if (_session.CurrentStep < _session.TotalSteps)
+                {
+                    <button type="button" class="app-button app-button-primary app-button-sm" @onclick="NextStepAsync">
+                        Continue
+                    </button>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter] public Guid? SessionId { get; set; }
+
+    private static readonly string[] StepTitles =
+    [
+        "Create customer account",
+        "Enter company information",
+        "Select country and jurisdiction",
+        "Select subscription plan",
+        "Configure organisation",
+        "Configure administrator",
+        "Configure timezone and currency",
+        "Configure working week and holidays",
+        "Configure attendance preferences",
+        "Configure leave policies",
+        "Import employees (optional)",
+        "Configure roles and permissions (optional)",
+        "Review configuration",
+        "Activate tenant"
+    ];
+
+    private TenantOnboardingSessionDto _session = new() { SessionId = Guid.NewGuid(), CurrentStep = 1, TotalSteps = 14 };
+    private IReadOnlyList<SubscriptionPlanDto> _plans = [];
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _plans = await SubscriptionService.GetPlansAsync();
+        _session = await OnboardingService.StartOrResumeAsync(SessionId, null);
+    }
+
+    private async Task PreviousStepAsync()
+    {
+        if (_session.CurrentStep > 1)
+        {
+            _session.CurrentStep--;
+            await OnboardingService.SaveStepAsync(_session);
+        }
+    }
+
+    private async Task NextStepAsync()
+    {
+        _errorMessage = null;
+        if (_session.CurrentStep < _session.TotalSteps)
+        {
+            _session.CurrentStep++;
+            await OnboardingService.SaveStepAsync(_session);
+        }
+    }
+
+    private async Task SaveProgressAsync()
+    {
+        _errorMessage = null;
+        await OnboardingService.SaveStepAsync(_session);
+        _statusMessage = $"Progress saved. Resume anytime at /onboarding/{_session.SessionId}";
+    }
+
+    private async Task ActivateAsync()
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        try
+        {
+            _session = await OnboardingService.ActivateTenantAsync(_session.SessionId, paymentVerifiedOrManuallyApproved: false, actorUserId: 0);
+            _statusMessage = _session.Status == "Activated"
+                ? "PeopleAxis tenant activated on trial subscription."
+                : "Onboarding submitted and awaiting payment verification or manual approval.";
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+}

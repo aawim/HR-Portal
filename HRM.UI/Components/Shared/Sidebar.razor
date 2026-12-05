@@ -11,6 +11,7 @@
 @inject HRM.UI.Services.Recruitment.IRecruitmentApiClient RecruitmentApi
 @inject HRM.Services.Contracts.HelpdeskServiceContracts.IOperations Helpdesk
 @inject HRM.UI.Services.HelpdeskAvailabilityNotifier HelpdeskNotifier
+@inject HRM.Application.Interfaces.SaaS.IBrandingService BrandingService
 
 
 
@@ -21,11 +22,16 @@
 <aside id="portal-sidebar" class="app-sidebar @(collapsed ? "is-collapsed" : null) @(MobileOpen ? "is-mobile-open" : null) text-slate-300 flex-col shadow-xl">
     <!-- Logo Area (Always Visible) -->
     <div class="sidebar-header h-16 flex items-center border-b border-slate-700">
-        <div class="flex min-w-0 flex-1 items-center gap-2 text-white font-bold text-xl">
-            <AppIcon Name="layers" Class="w-8 h-8 text-3xl text-blue-500" />
+        <div class="flex min-w-0 flex-1 items-center gap-2.5 text-white font-bold text-lg">
+            <img src="@BrandingService.GetPlatformBranding().CompactLogoUrl"
+                 alt="@BrandingService.GetPlatformBranding().ProductName"
+                 class="w-8 h-8 rounded-lg shrink-0 shadow-xs" />
             @if (!collapsed)
             {
-                <span class="whitespace-nowrap">GHR Platform</span>
+                <div class="min-w-0 leading-tight">
+                    <span class="block whitespace-nowrap truncate tracking-tight">@BrandingService.GetPlatformBranding().ProductName</span>
+                    <span class="block text-[10px] font-medium opacity-75 truncate">@PortalBrandSubtitle</span>
+                </div>
             }
         </div>
         <button type="button" class="sidebar-collapse" @onclick="HandleNavigationButton" aria-label="@(MobileOpen ? "Close navigation" : collapsed ? "Expand navigation" : "Collapse navigation")" title="@(MobileOpen ? "Close navigation" : collapsed ? "Expand navigation" : "Collapse navigation")">
@@ -44,8 +50,11 @@
                         {
                             <!-- SuperAdmin Menu -->
                             @SectionGroup("super-platform", "Platform", @<text>
-                                <NavItem Compact="collapsed" Href="/superadmin/overview" Icon="home" Text="Overview" />
-                                <NavItem Compact="collapsed" Href="/superadmin/organisations" Icon="corporate_fare" Text="Organisation Onboarding" />
+                                <NavItem Compact="collapsed" Href="/superadmin/overview" Icon="LayoutDashboard" Text="Overview" />
+                                <NavItem Compact="collapsed" Href="/superadmin/tenants" Icon="corporate_fare" Text="Tenants & SaaS" />
+                                <NavItem Compact="collapsed" Href="/superadmin/subscriptions" Icon="CreditCard" Text="Plans & Billing" />
+                                <NavItem Compact="collapsed" Href="/superadmin/organisations" Icon="Network" Text="Organisation Onboarding" />
+                                <NavItem Compact="collapsed" Href="/onboarding" Icon="Sparkles" Text="Tenant Onboarding Wizard" />
                                 <NavItem Compact="collapsed" Href="/superadmin/permissions" Icon="bi-key" Text="Organisation Permissions" />
                             </text>, isFirst: true)
 
@@ -379,6 +388,8 @@
     private (bool HasAccess, bool CanAdmin, bool CanDev, bool CanSuper, string Portal)? loadedPermissionScope;
 
     private string CurrentPortalKey => IsSuperAdminPortal ? "super" : IsDeveloperPortal ? "dev" : IsAdminPortal ? "admin" : "emp";
+
+    private string PortalBrandSubtitle => IsSuperAdminPortal ? "SuperAdmin" : IsDeveloperPortal ? "Developer" : IsAdminPortal ? "Admin Portal" : "Employee Portal";
 
     protected override async Task OnParametersSetAsync()
     {

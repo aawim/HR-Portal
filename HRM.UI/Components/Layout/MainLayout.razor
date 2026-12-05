@@ -16,6 +16,7 @@
 @inject PortalContext PortalContext
 @inject AuthenticationStateProvider AuthenticationProvider
 @inject IUserContextService EmployeeContext
+@inject HRM.Application.Interfaces.SaaS.IBrandingService BrandingService
 
 <div class="app-shell flex h-screen bg-slate-50 @ShellContextClass">
 
@@ -47,12 +48,12 @@
                     @if (_session is { UserId: > 0 } && !IsActiveStaff)
                     {
                         <h1 class="text-lg font-semibold text-slate-900">No active employment found for your account.</h1>
-                        <p class="text-sm text-slate-600">Your HRM account does not currently have an active job assignment in an organisation. You can still browse and apply for open vacancies through the Careers Portal, or contact HR if you believe this is an error.</p>
+                        <p class="text-sm text-slate-600">Your @_brand.ProductName account does not currently have an active job assignment in an organisation. You can still browse and apply for open vacancies through the Careers Portal, or contact HR if you believe this is an error.</p>
                     }
                     else
                     {
-                        <h1 class="text-lg font-semibold text-slate-900">Signed in with eFaas (External Applicant)</h1>
-                        <p class="text-sm text-slate-600">You have signed in successfully through eFaas. You can browse open vacancies, submit applications, view published merit results, and respond to job offers in the Careers Portal.</p>
+                        <h1 class="text-lg font-semibold text-slate-900">Signed in (External Applicant)</h1>
+                        <p class="text-sm text-slate-600">You have signed in successfully to @_brand.ProductName. You can browse open vacancies, submit applications, view published merit results, and respond to job offers in the Careers Portal.</p>
                     }
                     <div class="flex flex-wrap items-center gap-3 pt-1">
                         <a href="/careers" class="app-button app-button-primary app-button-sm">Open Careers Portal</a>
@@ -82,7 +83,10 @@
                 @Body
             }
         </main>
-        <footer class="app-shell-footer">Government HR Platform, Maldives Digital Service.</footer>
+        <footer class="app-shell-footer flex items-center justify-between gap-2 text-xs">
+            <span>@_brand.ProductName &middot; @_brand.Tagline</span>
+            <span>@_brand.CopyrightText</span>
+        </footer>
     </div>
 
     @if (_isAuthenticated && HasSystemAccess)
@@ -92,6 +96,7 @@
 </div>
 
 @code {
+    private HRM.Core.DTOs.SaaS.BrandingOptions _brand => BrandingService.GetPlatformBranding();
 
     private UserSessionDto? _session;
     private bool _checkingAccess = true;

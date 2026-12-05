@@ -1,0 +1,35 @@
+@* Reusable PeopleAxis KPI / Metric card following compact enterprise design tokens *@
+<article class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 shadow-xs flex flex-col gap-1.5 min-w-0">
+    <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">@Label</span>
+        @if (!string.IsNullOrWhiteSpace(Icon))
+        {
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg @IconBgClass shrink-0">
+                <AppIcon Name="@Icon" Class="text-sm" />
+            </span>
+        }
+    </div>
+    <div class="pa-metric-value text-slate-900 dark:text-slate-100 truncate">@Value</div>
+    @if (!string.IsNullOrWhiteSpace(Hint))
+    {
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">@Hint</p>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string Tone { get; set; } = "blue"; // blue | teal | emerald | amber | rose | slate
+
+    private string IconBgClass => Tone switch
+    {
+        "teal" => "bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300",
+        "emerald" => "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+        "amber" => "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
+        "rose" => "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
+        "slate" => "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+        _ => "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+    };
+}

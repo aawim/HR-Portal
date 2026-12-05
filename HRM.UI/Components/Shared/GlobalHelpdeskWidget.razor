@@ -14,7 +14,7 @@
 {
     @if (isOpen)
     {
-        <section class="ghd-panel text-slate-900 dark:text-slate-100" role="dialog" aria-label="GHR Helpdesk Assistant">
+        <section class="ghd-panel text-slate-900 dark:text-slate-100" role="dialog" aria-label="PeopleAxis Helpdesk Assistant">
             <!-- Header -->
             <div class="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800"
                  style="@HeaderStyle">
@@ -24,7 +24,7 @@
                         <AppIcon Name="@(activeTicket?.Ticket.Status == HelpdeskTicketStatuses.AgentAssigned ? "bi-headset" : "bi-robot")" Class="text-sm" />
                     </div>
                     <div class="min-w-0">
-                        <h2 class="text-xs font-bold truncate">GHR Helpdesk</h2>
+                        <h2 class="text-xs font-bold truncate">PeopleAxis Helpdesk</h2>
                         <p class="text-[10px] opacity-85 truncate">
                             @(activeTicket == null
                                 ? "Bot + Live Officers · All Organisations"

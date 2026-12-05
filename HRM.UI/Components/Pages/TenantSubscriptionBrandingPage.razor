@@ -1,0 +1,157 @@
+@page "/admin/settings/subscription"
+@page "/admin/settings/branding"
+@attribute [Authorize]
+@using HRM.Components.Shared
+@using HRM.Core.Constants
+@using HRM.Core.DTOs.SaaS
+@using HRM.Application.Interfaces.SaaS
+@using HRM.Services.Interfaces
+@rendermode InteractiveServer
+
+@inject IBrandingService BrandingService
+@inject IThemeService ThemeService
+@inject ISubscriptionService SubscriptionService
+@inject IFeatureEntitlementService EntitlementService
+@inject IUserAccessService UserAccess
+
+<PageTitle>Subscription &amp; Tenant Branding - PeopleAxis</PageTitle>
+
+<div class="mx-auto max-w-7xl p-2 flex flex-col gap-4">
+    <PeopleAxisPageHeader Title="Subscription &amp; Tenant Branding"
+                          Subtitle="Manage your organisation's PeopleAxis edition, feature entitlements, and isolated tenant brand accents."
+                          Icon="CreditCard"
+                          BadgeText="Admin Settings"
+                          BadgeTone="teal" />
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-xs text-emerald-800 dark:text-emerald-200">@_message</div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Tenant-Isolated Branding Form -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Organisation Branding (Tenant-Isolated)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                Customisations apply strictly to Tenant #@_tenantId and never affect other customer organisations.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                    <label class="block font-medium p-1">Organisation Display Name</label>
+                    <input type="text" @bind="_brandingForm.DisplayName" placeholder="Your Organisation Name" class="w-full" />
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Tagline</label>
+                    <input type="text" @bind="_brandingForm.Tagline" placeholder="People. Performance. Progress." class="w-full" />
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Primary Brand Colour (Hex)</label>
+                    <input type="text" @bind="_brandingForm.PrimaryColor" placeholder="#2563EB" class="w-full font-mono" />
+                </div>
+                <div>
+                    <label class="block font-medium p-1">Secondary Accent Colour (Hex)</label>
+                    <input type="text" @bind="_brandingForm.SecondaryColor" placeholder="#0D9488" class="w-full font-mono" />
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-medium p-1">Logo URL (Relative or HTTPS)</label>
+                    <input type="text" @bind="_brandingForm.LogoUrl" placeholder="/brand/peopleaxis-logo.svg" class="w-full" />
+                </div>
+            </div>
+            <div class="flex items-center justify-between pt-2">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" @bind="_brandingForm.ShowPoweredByPeopleAxis" />
+                    <span>Show PeopleAxis attribution on printable documents</span>
+                </label>
+                <button type="button" class="app-button app-button-primary app-button-sm" @onclick="SaveBrandingAsync">
+                    <AppIcon Name="save" Class="text-xs" />
+                    <span>Save Branding</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Accessible Team Colour Palette Preview -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Accessible Team Identification Palette</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                Predefined WCAG-compliant team accents for My Teams and Team Workspaces. Team colours are identification accents only and never override semantic status colours.
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                @foreach (var c in ThemeService.GetTeamColorPalette())
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2 flex items-center gap-2 text-xs">
+                        <span class="w-4 h-4 rounded-full shrink-0" style="background-color: @c.Hex;"></span>
+                        <span class="truncate font-medium text-slate-800 dark:text-slate-200">@c.Label</span>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+
+    <!-- Available PeopleAxis Editions -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">PeopleAxis Commercial Editions</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            @foreach (var plan in _plans)
+            {
+                <article class="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 flex flex-col justify-between gap-2">
+                    <div class="space-y-1.5">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">@plan.Name</h3>
+                        <p class="text-xs font-mono font-semibold text-blue-700 dark:text-blue-300">
+                            @plan.CurrencyCode @plan.PerEmployeeMonthlyPrice.ToString("N2") / employee / mo
+                        </p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@plan.Description</p>
+                    </div>
+                    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        @plan.Features.Count features &middot; @(plan.MaxOrganisations == 0 ? "Unlimited orgs" : $"Up to {plan.MaxOrganisations} org(s)")
+                    </p>
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private int _tenantId = 1;
+    private int _actorUserId;
+    private TenantBrandingOptions _brandingForm = new();
+    private IReadOnlyList<SubscriptionPlanDto> _plans = [];
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserAccess.GetContextAsync();
+        var orgId = actor?.Organisation?.OrganisationBusinessEntityId ?? actor?.BusinessEntityId ?? 0;
+        if (orgId > 0)
+        {
+            _tenantId = orgId;
+            _actorUserId = actor!.UserId;
+        }
+
+        _plans = await SubscriptionService.GetPlansAsync();
+        var existing = await BrandingService.GetTenantBrandingAsync(_tenantId);
+        if (existing is not null)
+        {
+            _brandingForm = existing;
+        }
+        else
+        {
+            var platform = BrandingService.GetPlatformBranding();
+            _brandingForm = new TenantBrandingOptions
+            {
+                TenantId = _tenantId,
+                DisplayName = platform.ProductName,
+                Tagline = platform.Tagline,
+                PrimaryColor = platform.PrimaryColor,
+                SecondaryColor = platform.SecondaryColor,
+                LogoUrl = platform.LogoUrl,
+                ShowPoweredByPeopleAxis = true
+            };
+        }
+    }
+
+    private async Task SaveBrandingAsync()
+    {
+        await BrandingService.SaveTenantBrandingAsync(_tenantId, _brandingForm, _actorUserId);
+        _message = $"Tenant #{_tenantId} branding saved successfully.";
+    }
+}

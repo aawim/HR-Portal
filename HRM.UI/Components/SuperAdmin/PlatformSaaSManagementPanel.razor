@@ -1,0 +1,127 @@
+@using HRM.Components.Shared
+@using HRM.Core.DTOs.SaaS
+@using HRM.Application.Interfaces.SaaS
+
+@inject IPlatformAdminService PlatformAdmin
+@inject ISubscriptionService SubscriptionService
+@inject ICommercialAuthProviderRegistry AuthProviders
+@inject IPaymentGateway PaymentGateway
+
+<section class="w-full min-w-0 space-y-4">
+    <!-- Verified Platform SaaS Metrics -->
+    @if (_metrics is not null)
+    {
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetricCard Label="Total Tenants" Value="@_metrics.TotalTenants.ToString()" Hint="@($"+{_metrics.NewTenantsLast30Days} in last 30d")" Icon="corporate_fare" Tone="blue" />
+            <MetricCard Label="Active Subscriptions" Value="@_metrics.ActiveSubscriptions.ToString()" Hint="@($"{_metrics.TrialSubscriptions} active trials")" Icon="CreditCard" Tone="emerald" />
+            <MetricCard Label="Verified MRR" Value="@($"{_metrics.ReportingCurrency} {_metrics.MonthlyRecurringRevenue:N2}")" Hint="@($"ARR: {_metrics.ReportingCurrency} {_metrics.AnnualRecurringRevenue:N2}")" Icon="Banknote" Tone="teal" />
+            <MetricCard Label="Licensed Employees" Value="@_metrics.ActiveLicensedEmployees.ToString()" Hint="@($"Outstanding invoices: {_metrics.OutstandingInvoicesCount}")" Icon="Users" Tone="amber" />
+        </div>
+    }
+
+    <!-- Commercial Editions Catalogue -->
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configurable Subscription Editions</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">All pricing, seat caps, trial durations, and feature entitlements are platform-configurable.</p>
+            </div>
+            <a href="/onboarding" class="app-button app-button-primary app-button-sm">
+                <AppIcon Name="Sparkles" Class="text-xs" />
+                <span>Onboard New Tenant</span>
+            </a>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr>
+                        <th class="p-2.5">Edition</th>
+                        <th class="p-2.5">Pricing Model</th>
+                        <th class="p-2.5">Per Employee / Mo</th>
+                        <th class="p-2.5">Max Orgs</th>
+                        <th class="p-2.5">Trial</th>
+                        <th class="p-2.5">Features</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var plan in _plans)
+                    {
+                        <tr>
+                            <td class="p-2.5 font-semibold text-slate-900 dark:text-slate-100">@plan.Name</td>
+                            <td class="p-2.5">@plan.PricingModel</td>
+                            <td class="p-2.5 font-mono">@plan.CurrencyCode @plan.PerEmployeeMonthlyPrice.ToString("N2")</td>
+                            <td class="p-2.5">@(plan.MaxOrganisations == 0 ? "Unlimited" : plan.MaxOrganisations.ToString())</td>
+                            <td class="p-2.5">@plan.TrialDays days</td>
+                            <td class="p-2.5">@plan.Features.Count enabled</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tenants & Support Access Governance -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Provisioned Tenants (@_tenants.Count)</h2>
+            @if (_tenants.Count == 0)
+            {
+                <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center text-xs text-slate-500">
+                    No commercial tenants provisioned yet. Use the Tenant Onboarding Wizard to onboard your first customer.
+                </div>
+            }
+            else
+            {
+                <div class="space-y-2">
+                    @foreach (var t in _tenants)
+                    {
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-between gap-2 text-xs">
+                            <div class="min-w-0">
+                                <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">@t.Name</p>
+                                <p class="text-[11px] text-slate-500">@t.TenantCode &middot; @t.JurisdictionProfile &middot; @t.CurrentPlanName</p>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                @t.SubscriptionStatus
+                            </span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Commercial Identity &amp; Payment Readiness</h2>
+            <div class="space-y-1.5 text-xs">
+                <p class="font-semibold text-slate-700 dark:text-slate-200">Active Payment Adapter: <span class="font-mono">@PaymentGateway.DisplayName</span></p>
+                @foreach (var p in _providers)
+                {
+                    <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                        <div class="min-w-0">
+                            <span class="font-semibold text-slate-800 dark:text-slate-100">@p.DisplayName</span>
+                            <span class="text-[11px] text-slate-500 ml-1">(@p.Protocol)</span>
+                        </div>
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold @(p.IsConfigured ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600")">
+                            @(p.IsConfigured ? "Configured" : "Not Configured")
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private PlatformDashboardMetricsDto? _metrics;
+    private IReadOnlyList<SubscriptionPlanDto> _plans = [];
+    private IReadOnlyList<TenantDto> _tenants = [];
+    private IReadOnlyList<AuthProviderDescriptor> _providers = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _metrics = await PlatformAdmin.GetDashboardMetricsAsync();
+        _plans = await SubscriptionService.GetPlansAsync(includeInactive: true);
+        _tenants = await PlatformAdmin.ListTenantsAsync();
+        _providers = AuthProviders.GetProviders();
+    }
+}
