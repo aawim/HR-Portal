@@ -124,6 +124,14 @@ builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmp
 builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IStatutoryComplianceService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
 builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicySimulationService>(sp => sp.GetRequiredService<HRM.Application.Services.EmploymentPolicies.EmploymentPolicyEngine>());
 builder.Services.AddSingleton<HRM.Application.Interfaces.EmploymentPolicies.ICommercialEmploymentService, HRM.Application.Services.EmploymentPolicies.CommercialEmploymentService>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IIndustryProfileService, HRM.Application.Services.MultiIndustry.IndustryProfileService>();
+builder.Services.AddSingleton<HRM.Application.Services.MultiIndustry.CompensationInputLedgerService>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.ICompensationInputLedgerService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.CompensationInputLedgerService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IExpatriateWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.CompensationInputLedgerService>());
+builder.Services.AddSingleton<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>();
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IHospitalityWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.IAcademicWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
+builder.Services.AddSingleton<HRM.Application.Interfaces.MultiIndustry.INgoAndRetailWorkforceService>(sp => sp.GetRequiredService<HRM.Application.Services.MultiIndustry.IndustryExtensionsService>());
 builder.Services.AddHrmBackendServices();
 builder.Services.AddResponseCompression(options =>
 {
