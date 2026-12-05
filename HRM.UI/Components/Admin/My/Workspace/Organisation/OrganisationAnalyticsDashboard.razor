@@ -1,0 +1,983 @@
+@using System.Globalization
+@using HRM.Application.Contracts.Organisation
+@using Microsoft.JSInterop
+@inject HRM.UI.Services.Organisation.IOrganisationAnalyticsApiClient AnalyticsApi
+@inject IJSRuntime JS
+
+<div class="w-full min-w-0 flex flex-col gap-2">
+    <!-- Filter & Action Toolbar -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+            <div class="flex flex-wrap items-end gap-2">
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 px-1">
+                    Department
+                    <select class="mt-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                            @bind="selectedDepartmentId" @bind:after="LoadAsync">
+                        <option value="0">All Departments (@(data?.DepartmentOptions.Count ?? 0))</option>
+                        @if (data is not null)
+                        {
+                            @foreach (var d in data.DepartmentOptions)
+                            {
+                                <option value="@d.Id">@d.Name (@d.Count)</option>
+                            }
+                        }
+                    </select>
+                </label>
+
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 px-1">
+                    Employment Type
+                    <select class="mt-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                            @bind="selectedJobTypeId" @bind:after="LoadAsync">
+                        <option value="0">All Types</option>
+                        @if (data is not null)
+                        {
+                            @foreach (var jt in data.JobTypeOptions)
+                            {
+                                <option value="@jt.Id">@jt.Name (@jt.Count)</option>
+                            }
+                        }
+                    </select>
+                </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5 text-xs">
+                    <button type="button"
+                            class="rounded-md px-2.5 py-1 font-semibold transition @(months == 6 ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900")"
+                            @onclick="() => ChangePeriodAsync(6)">
+                        6 Months
+                    </button>
+                    <button type="button"
+                            class="rounded-md px-2.5 py-1 font-semibold transition @(months == 12 ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900")"
+                            @onclick="() => ChangePeriodAsync(12)">
+                        12 Months
+                    </button>
+                </div>
+
+                <button type="button" class="app-button app-button-secondary app-button-sm" disabled="@loading" @onclick="LoadAsync">
+                    <AppIcon Name="arrow-clockwise" Class="@(loading ? "animate-spin" : "")" />
+                    <span>Refresh</span>
+                </button>
+                <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="PrintAsync">
+                    <i class="bi bi-printer" aria-hidden="true"></i>
+                    <span>Export Report</span>
+                </button>
+                @if (OnClose.HasDelegate)
+                {
+                    <button type="button" class="app-button app-button-neutral app-button-sm" @onclick="() => OnClose.InvokeAsync()">
+                        <i class="bi bi-grid" aria-hidden="true"></i>
+                        <span>Standard Overview</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </section>
+
+    @if (loading)
+    {
+        <div class="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500 shadow-xs">
+            Loading live organisation analytics from database...
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(error) || data is null)
+    {
+        <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+            @(error ?? "Unable to load organisation analytics.")
+        </div>
+    }
+    else
+    {
+        <!-- 1. Executive Summary 6 KPI Cards -->
+        <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
+            <!-- KPI 1: Total Headcount -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Total Headcount</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><i class="bi bi-people text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xl font-bold text-slate-900 dark:text-white">@data.TotalHeadcount.ToString("N0")</span>
+                    <span class="text-[11px] font-semibold text-emerald-600">+@data.HiresLast12Months (12M)</span>
+                </div>
+                <div class="text-[11px] text-slate-500 flex justify-between">
+                    <span>Perm: @data.PermanentCount</span>
+                    <span>Other: @data.OtherEmploymentCount</span>
+                </div>
+            </div>
+
+            <!-- KPI 2: Turnover Rate -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Turnover (12M)</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600"><i class="bi bi-person-dash text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xl font-bold text-slate-900 dark:text-white">@data.TurnoverRatePercent.ToString("0.0")%</span>
+                </div>
+                <div class="text-[11px] text-slate-500">Exits (12M): <strong class="text-slate-700">@data.ExitsLast12Months</strong></div>
+            </div>
+
+            <!-- KPI 3: Retention Rate -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Retention Rate</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><i class="bi bi-shield-check text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xl font-bold text-emerald-700">@data.RetentionRatePercent.ToString("0.0")%</span>
+                </div>
+                <div class="text-[11px] text-slate-500">Rolling 12-month</div>
+            </div>
+
+            <!-- KPI 4: Open Vacancies -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Open Vacancies</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-50 text-teal-700"><i class="bi bi-briefcase text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xl font-bold text-slate-900 dark:text-white">@data.OpenVacanciesCount</span>
+                    <span class="text-[11px] text-slate-500">published</span>
+                </div>
+                <div class="text-[11px] text-slate-500">Total Slots: <strong class="text-slate-700">@data.OpenVacancySlots</strong></div>
+            </div>
+
+            <!-- KPI 5: Avg Tenure -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Avg Tenure</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-50 text-purple-600"><i class="bi bi-clock-history text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xl font-bold text-slate-900 dark:text-white">@data.AverageTenureYears.ToString("0.0")</span>
+                    <span class="text-xs text-slate-500">yrs</span>
+                </div>
+                <div class="text-[11px] text-slate-500">Leaves YTD: <strong class="text-slate-700">@data.ApprovedLeavesYtd d</strong></div>
+            </div>
+
+            <!-- KPI 6: Monthly Basic Payroll -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs space-y-1.5">
+                <div class="flex items-center justify-between text-slate-500">
+                    <span class="text-[10px] font-bold uppercase tracking-wider">Monthly Basic</span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><i class="bi bi-cash-stack text-sm" aria-hidden="true"></i></span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-base font-bold text-slate-900 dark:text-white font-mono">MVR @FormatCompactMvr(data.TotalMonthlyBasicPayroll)</span>
+                </div>
+                <div class="text-[11px] text-slate-500">Active base payroll</div>
+            </div>
+        </section>
+
+        <!-- 2. Talent Flow Chart + Department Headcount Breakdown -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+            <!-- Talent Flow: New Hires vs Departures (7 Cols — Grouped Bars + Net Growth Spline) -->
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs flex flex-col justify-between gap-2">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Talent Flow: New Hires vs Departures</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Net talent trajectory across the selected reporting timeline</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300 pt-0.5">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-3 w-3 rounded-[3px] shrink-0" style="background-color: #5b5ce6;"></span>
+                            <span>New Hires</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-3 w-3 rounded-[3px] shrink-0" style="background-color: #f87171;"></span>
+                            <span>Exits</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="h-0.5 w-3.5 rounded-full shrink-0" style="background-color: #10b981;"></span>
+                            <span>Net Growth</span>
+                        </span>
+                    </div>
+                </div>
+
+                @if (data.TalentFlow.Count == 0)
+                {
+                    <p class="text-xs text-slate-500 py-10 text-center">No talent flow data available for the selected period.</p>
+                }
+                else
+                {
+                    var chart = BuildTalentFlowChart(data.TalentFlow);
+                    var hoveredBar = hoveredFlowIndex is >= 0 && hoveredFlowIndex < chart.Columns.Count ? chart.Columns[hoveredFlowIndex.Value] : null;
+
+                    <div class="relative w-full pt-1">
+                        @if (hoveredBar is not null)
+                        {
+                            <div class="pointer-events-none absolute right-1 top-0 z-10 inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 px-2.5 py-1 text-[11px] shadow-xs">
+                                <span class="font-bold text-slate-800 dark:text-slate-100">@hoveredBar.Label</span>
+                                <span style="color: #5b5ce6;" class="font-semibold">Hires: @hoveredBar.Hires</span>
+                                <span style="color: #ef4444;" class="font-semibold">Exits: @hoveredBar.Exits</span>
+                                <span style="color: #10b981;" class="font-bold">Net: @(hoveredBar.Net >= 0 ? $"+{hoveredBar.Net}" : hoveredBar.Net.ToString())</span>
+                            </div>
+                        }
+
+                        <svg viewBox="0 0 680 252" class="w-full h-auto select-none overflow-visible" role="img" aria-label="Talent flow new hires, exits, and net growth chart">
+                            <!-- Y-Axis Vertical Line, Horizontal Grid Lines & Ticks -->
+                            <line x1="44"
+                                  y1="14"
+                                  x2="44"
+                                  y2="214"
+                                  stroke-width="1"
+                                  class="stroke-slate-200 dark:stroke-slate-700" />
+                            @foreach (var tick in chart.Ticks)
+                            {
+                                var isZero = tick.Value == 0;
+                                <g>
+                                    <line x1="40"
+                                          y1="@tick.YStr"
+                                          x2="666"
+                                          y2="@tick.YStr"
+                                          stroke-width="1"
+                                          class="@(isZero ? "stroke-slate-200 dark:stroke-slate-700" : "stroke-slate-100 dark:stroke-slate-800/80")" />
+                                    <text x="35"
+                                          y="@tick.LabelYStr"
+                                          text-anchor="end"
+                                          class="fill-slate-400 dark:fill-slate-500 text-[11px] font-medium">
+                                        @tick.Value.ToString("N0")
+                                    </text>
+                                </g>
+                            }
+
+                            <!-- Grouped Bars (New Hires & Exits) + X-Axis Labels -->
+                            @for (var i = 0; i < chart.Columns.Count; i++)
+                            {
+                                var idx = i;
+                                var col = chart.Columns[i];
+                                var isHovered = hoveredFlowIndex == idx;
+                                var isDimmed = hoveredFlowIndex.HasValue && !isHovered;
+
+                                <g style="@($"opacity:{(isDimmed ? "0.55" : "1")};")" class="transition-opacity duration-150">
+                                    @if (isHovered)
+                                    {
+                                        <rect x="@col.SlotXStr"
+                                              y="14"
+                                              width="@col.SlotWStr"
+                                              height="200"
+                                              rx="6"
+                                              class="fill-slate-100/60 dark:fill-slate-800/40" />
+                                    }
+
+                                    @if (!string.IsNullOrEmpty(col.HiresBarPath))
+                                    {
+                                        <path d="@col.HiresBarPath" fill="#5b5ce6">
+                                            <title>@($"{col.Label} — New Hires: {col.Hires:N0}")</title>
+                                        </path>
+                                    }
+
+                                    @if (!string.IsNullOrEmpty(col.ExitsBarPath))
+                                    {
+                                        <path d="@col.ExitsBarPath" fill="#f87171">
+                                            <title>@($"{col.Label} — Exits: {col.Exits:N0}")</title>
+                                        </path>
+                                    }
+
+                                    <text x="@col.CenterXStr"
+                                          y="238"
+                                          text-anchor="middle"
+                                          class="@(isHovered ? "fill-slate-900 dark:fill-white font-bold" : "fill-slate-500 dark:fill-slate-400 font-medium") text-[11px]">
+                                        @col.Label
+                                    </text>
+
+                                    <!-- Full-column hover hit target -->
+                                    <rect x="@col.SlotXStr"
+                                          y="10"
+                                          width="@col.SlotWStr"
+                                          height="234"
+                                          fill="transparent"
+                                          class="cursor-pointer"
+                                          @onmouseenter="() => hoveredFlowIndex = idx"
+                                          @onmouseleave="() => hoveredFlowIndex = null">
+                                        <title>@($"{col.Label}: {col.Hires:N0} New Hires, {col.Exits:N0} Exits, Net {(col.Net >= 0 ? $"+{col.Net}" : col.Net.ToString())}")</title>
+                                    </rect>
+                                </g>
+                            }
+
+                            <!-- Smooth Net Growth Spline Curve -->
+                            @if (!string.IsNullOrEmpty(chart.SplinePath))
+                            {
+                                <path d="@chart.SplinePath"
+                                      fill="none"
+                                      stroke="#10b981"
+                                      stroke-width="2.4"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                      class="pointer-events-none" />
+                            }
+
+                            <!-- Net Growth Dots -->
+                            @for (var i = 0; i < chart.Columns.Count; i++)
+                            {
+                                var col = chart.Columns[i];
+                                var isHovered = hoveredFlowIndex == i;
+                                <circle cx="@col.CenterXStr"
+                                        cy="@col.NetYStr"
+                                        r="@(isHovered ? "5.5" : "4.3")"
+                                        fill="#10b981"
+                                        stroke-width="2"
+                                        class="stroke-white dark:stroke-slate-900 pointer-events-none transition-all duration-150" />
+                            }
+                        </svg>
+                    </div>
+                }
+            </div>
+
+            <!-- Department Headcount Distribution (5 Cols — Donut Chart & Pillars) -->
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs flex flex-col justify-between gap-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Department Headcount</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Distribution across @data.Departments.Count primary operational pillar@(data.Departments.Count == 1 ? "" : "s")</p>
+                    </div>
+                    <span class="rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+                        @data.TotalHeadcount.ToString("N0") Total
+                    </span>
+                </div>
+
+                @if (data.Departments.Count == 0 || data.TotalHeadcount <= 0)
+                {
+                    <p class="text-xs text-slate-500 py-8 text-center">No active department headcount found.</p>
+                }
+                else
+                {
+                    var slices = BuildDepartmentSlices(data.Departments, data.TotalHeadcount);
+                    var activeSlice = hoveredDeptIndex is >= 0 && hoveredDeptIndex < slices.Count ? slices[hoveredDeptIndex.Value] : null;
+                    var largest = data.Departments[0];
+                    var topGrowth = GetHighestGrowthDepartment(data.Departments);
+
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-6 py-1">
+                        <!-- Donut SVG -->
+                        <div class="relative w-44 h-44 sm:w-48 sm:h-48 shrink-0 flex items-center justify-center">
+                            <svg viewBox="0 0 200 200" class="w-full h-full overflow-visible" role="img" aria-label="Department headcount donut chart">
+                                @if (slices.Count == 1)
+                                {
+                                    <circle cx="100" cy="100" r="69" fill="none" stroke="@slices[0].Color" stroke-width="30">
+                                        <title>@($"{slices[0].Name}: {slices[0].Count:N0} ({slices[0].Percent:0.0}%)")</title>
+                                    </circle>
+                                }
+                                else
+                                {
+                                    @for (var i = 0; i < slices.Count; i++)
+                                    {
+                                        var idx = i;
+                                        var s = slices[i];
+                                        var isHovered = hoveredDeptIndex == idx;
+                                        var isDimmed = hoveredDeptIndex.HasValue && !isHovered;
+                                        <path d="@s.PathData"
+                                              fill="@s.Color"
+                                              stroke-width="2.4"
+                                              stroke-linejoin="round"
+                                              class="stroke-white dark:stroke-slate-900 cursor-pointer transition-all duration-150"
+                                              style="@($"opacity:{(isDimmed ? "0.45" : "1")}; transform-origin: 100px 100px; transform: scale({(isHovered ? "1.03" : "1")});")"
+                                              @onmouseenter="() => hoveredDeptIndex = idx"
+                                              @onmouseleave="() => hoveredDeptIndex = null">
+                                            <title>@($"{s.Name}: {s.Count:N0} ({s.Percent:0.0}%)")</title>
+                                        </path>
+                                    }
+                                }
+                            </svg>
+
+                            @if (activeSlice is not null)
+                            {
+                                <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[6.25rem]">@activeSlice.Name</span>
+                                    <span class="text-sm font-bold text-slate-900 dark:text-white">@activeSlice.Count.ToString("N0")</span>
+                                    <span class="text-[10px] font-semibold" style="@($"color:{activeSlice.Color};")">@activeSlice.Percent.ToString("0.0")%</span>
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Right Legend -->
+                        <ul class="flex flex-col gap-2 min-w-0 w-full sm:w-auto sm:max-w-[12.5rem]" aria-label="Department legend">
+                            @for (var i = 0; i < slices.Count; i++)
+                            {
+                                var idx = i;
+                                var s = slices[i];
+                                var isHovered = hoveredDeptIndex == idx;
+                                <li class="flex items-center gap-2.5 text-xs cursor-default transition-opacity @(hoveredDeptIndex.HasValue && !isHovered ? "opacity-55" : "opacity-100")"
+                                    title="@($"{s.Name}: {s.Count:N0} staff ({s.Percent:0.0}%)")"
+                                    @onmouseenter="() => hoveredDeptIndex = idx"
+                                    @onmouseleave="() => hoveredDeptIndex = null">
+                                    <span class="h-3 w-3 rounded-[2px] shrink-0" style="@($"background-color:{s.Color};")"></span>
+                                    <span class="truncate @(isHovered ? "font-bold text-slate-900 dark:text-white" : "font-medium text-slate-600 dark:text-slate-300")">@s.Name</span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+
+                    <!-- Footer: Largest & Highest Growth -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <span>
+                            Largest: <strong class="font-bold text-slate-800 dark:text-slate-100">@largest.DepartmentName (@largest.SharePercent.ToString("0.0")%)</strong>
+                        </span>
+                        <span>
+                            Highest Growth:
+                            @if (topGrowth.HasGrowth)
+                            {
+                                <strong class="font-bold" style="color: #5b5ce6;">@topGrowth.Name (+@topGrowth.Percent%)</strong>
+                            }
+                            else
+                            {
+                                <strong class="font-semibold text-slate-700 dark:text-slate-300">— (0%)</strong>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- 3. Gender Representation, Employment Type Distribution & Recruitment Efficiency -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <!-- Gender Representation -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <i class="bi bi-pie-chart text-blue-600" aria-hidden="true"></i>
+                        <span>Gender Representation</span>
+                    </h4>
+                </div>
+                @{
+                    var fPct = data.TotalHeadcount == 0 ? 0m : Math.Round((decimal)data.FemaleCount * 100m / data.TotalHeadcount, 1);
+                    var mPct = data.TotalHeadcount == 0 ? 0m : Math.Round((decimal)data.MaleCount * 100m / data.TotalHeadcount, 1);
+                    var uPct = data.TotalHeadcount == 0 ? 0m : Math.Round((decimal)data.UnspecifiedGenderCount * 100m / data.TotalHeadcount, 1);
+                }
+                <div class="space-y-3 text-xs">
+                    <div>
+                        <div class="flex justify-between mb-1"><span class="text-slate-600">Female</span><span class="font-bold text-slate-900">@fPct.ToString("0.0")% (@data.FemaleCount)</span></div>
+                        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-teal-600 h-2.5 rounded-full" style="@($"width:{fPct}%;")"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between mb-1"><span class="text-slate-600">Male</span><span class="font-bold text-slate-900">@mPct.ToString("0.0")% (@data.MaleCount)</span></div>
+                        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-blue-600 h-2.5 rounded-full" style="@($"width:{mPct}%;")"></div></div>
+                    </div>
+                    @if (data.UnspecifiedGenderCount > 0)
+                    {
+                        <div>
+                            <div class="flex justify-between mb-1"><span class="text-slate-600">Unspecified</span><span class="font-bold text-slate-900">@uPct.ToString("0.0")% (@data.UnspecifiedGenderCount)</span></div>
+                            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-slate-400 h-2.5 rounded-full" style="@($"width:{uPct}%;")"></div></div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Employment Type Distribution -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <i class="bi bi-building text-emerald-600" aria-hidden="true"></i>
+                    <span>Employment Type Mix</span>
+                </h4>
+                <div class="space-y-3 text-xs">
+                    @foreach (var jt in data.JobTypes.Take(5))
+                    {
+                        <div>
+                            <div class="flex justify-between mb-1"><span class="text-slate-600 truncate">@jt.Name</span><span class="font-bold text-slate-900 shrink-0">@jt.SharePercent.ToString("0.0")% (@jt.Count)</span></div>
+                            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-2.5 rounded-full" style="@($"width:{jt.SharePercent}%;")"></div></div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Recruitment Efficiency -->
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs space-y-2.5">
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <i class="bi bi-speedometer2 text-amber-600" aria-hidden="true"></i>
+                    <span>Recruitment Efficiency</span>
+                </h4>
+                <div class="space-y-2 text-xs">
+                    <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                        <span class="text-slate-600">Offer Acceptance Rate</span>
+                        <span class="font-bold text-emerald-700">@data.OfferAcceptanceRatePercent.ToString("0.0")%</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                        <span class="text-slate-600">Offers Issued / Accepted</span>
+                        <span class="font-bold text-slate-900">@data.OffersIssued / @data.OffersAccepted</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                        <span class="text-slate-600">Total Applications</span>
+                        <span class="font-bold text-blue-700">@data.TotalApplications.ToString("N0")</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                        <span class="text-slate-600">Active Open Vacancies</span>
+                        <span class="font-bold text-slate-900">@data.OpenVacanciesCount (@data.OpenVacancySlots slots)</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Executive Department Ledger & Talent Momentum -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+            <!-- Department Ledger (5 Cols) -->
+            <div class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Department Ledger</h3>
+                        <p class="text-xs text-slate-500">Headcount, teams, and monthly base payroll</p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-200 max-h-80 overflow-y-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                            <tr>
+                                <th class="p-3">Department</th>
+                                <th class="p-3 text-right">Staff</th>
+                                <th class="p-3 text-right">Teams</th>
+                                <th class="p-3 text-right">Base Payroll</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach (var dept in data.Departments)
+                            {
+                                <tr class="hover:bg-slate-50/60">
+                                    <td class="p-3 font-semibold text-slate-800">@dept.DepartmentName</td>
+                                    <td class="p-3 text-right font-mono">@dept.Headcount</td>
+                                    <td class="p-3 text-right font-mono text-slate-600">@dept.TeamCount</td>
+                                    <td class="p-3 text-right font-mono text-slate-800">@FormatCompactMvr(dept.MonthlyBasicPayroll)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Talent Momentum: Recent Hires & Work Anniversaries (7 Cols) -->
+            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Talent Momentum: Recent Hires &amp; Milestones</h3>
+                        <p class="text-xs text-slate-500">Latest staff onboarding and upcoming 60-day work anniversaries</p>
+                    </div>
+                    <div class="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                        <button type="button"
+                                class="rounded-md px-2.5 py-1 font-semibold @(momentumTab == "hires" ? "bg-white text-blue-700 shadow-xs" : "text-slate-600")"
+                                @onclick='() => momentumTab = "hires"'>
+                            Recent Hires (@data.RecentHires.Count)
+                        </button>
+                        <button type="button"
+                                class="rounded-md px-2.5 py-1 font-semibold @(momentumTab == "anniversaries" ? "bg-white text-blue-700 shadow-xs" : "text-slate-600")"
+                                @onclick='() => momentumTab = "anniversaries"'>
+                            Anniversaries (@data.UpcomingAnniversaries.Count)
+                        </button>
+                    </div>
+                </div>
+
+                @if (momentumTab == "hires")
+                {
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                                <tr>
+                                    <th class="p-3">Employee</th>
+                                    <th class="p-3">Position &amp; Dept</th>
+                                    <th class="p-3">Joined</th>
+                                    <th class="p-3">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @if (data.RecentHires.Count == 0)
+                                {
+                                    <tr><td colspan="4" class="p-6 text-center text-slate-500">No recent hires found.</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var h in data.RecentHires)
+                                    {
+                                        <tr class="hover:bg-slate-50/60">
+                                            <td class="p-3 font-semibold text-slate-900">@h.FullName</td>
+                                            <td class="p-3">
+                                                <div class="font-medium text-slate-800">@h.PositionTitle</div>
+                                                <div class="text-[11px] text-slate-500">@h.DepartmentName</div>
+                                            </td>
+                                            <td class="p-3 text-slate-600">@h.JoinedDate.ToString("dd MMM yyyy")</td>
+                                            <td class="p-3">
+                                                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold @(h.InProbation ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")">
+                                                    @(h.InProbation ? "Probation" : "Confirmed")
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                                <tr>
+                                    <th class="p-3">Employee</th>
+                                    <th class="p-3">Department</th>
+                                    <th class="p-3">Milestone</th>
+                                    <th class="p-3">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @if (data.UpcomingAnniversaries.Count == 0)
+                                {
+                                    <tr><td colspan="4" class="p-6 text-center text-slate-500">No work anniversaries in the next 60 days.</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var a in data.UpcomingAnniversaries)
+                                    {
+                                        <tr class="hover:bg-slate-50/60">
+                                            <td class="p-3 font-semibold text-slate-900">@a.FullName</td>
+                                            <td class="p-3 text-slate-600">@a.DepartmentName</td>
+                                            <td class="p-3">
+                                                <span class="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-semibold text-blue-800">
+                                                    @a.YearsCompleted yr@(a.YearsCompleted == 1 ? "" : "s")
+                                                </span>
+                                            </td>
+                                            <td class="p-3 text-slate-600">@a.AnniversaryDate.ToString("dd MMM yyyy")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public int OrganisationId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private OrganisationAnalyticsDto? data;
+    private int loadedOrgId;
+    private int selectedDepartmentId;
+    private int selectedJobTypeId;
+    private int months = 6;
+    private string momentumTab = "hires";
+    private bool loading;
+    private string? error;
+    private int? hoveredDeptIndex;
+    private int? hoveredFlowIndex;
+
+    private static readonly int[] NiceTickSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+
+    private sealed record TalentFlowTick(int Value, string YStr, string LabelYStr);
+    private sealed record TalentFlowColumn(
+        string Label,
+        int Hires,
+        int Exits,
+        int Net,
+        string SlotXStr,
+        string SlotWStr,
+        string CenterXStr,
+        string NetYStr,
+        string HiresBarPath,
+        string ExitsBarPath);
+    private sealed record TalentFlowChartModel(
+        IReadOnlyList<TalentFlowTick> Ticks,
+        IReadOnlyList<TalentFlowColumn> Columns,
+        string SplinePath);
+
+    private static TalentFlowChartModel BuildTalentFlowChart(IReadOnlyList<TalentFlowPoint> points)
+    {
+        if (points.Count == 0)
+            return new TalentFlowChartModel([], [], string.Empty);
+
+        const double plotLeft = 44.0;
+        const double plotRight = 666.0;
+        const double plotTop = 14.0;
+        const double plotBottom = 214.0;
+        const double plotWidth = plotRight - plotLeft;
+        const double plotHeight = plotBottom - plotTop;
+
+        var rawMin = Math.Min(0, points.Min(p => p.Net));
+        var rawMax = Math.Max(points.Max(p => Math.Max(p.Hires, p.Exits)), points.Max(p => p.Net));
+
+        int yMin;
+        int yMax;
+        int step;
+
+        if (rawMin == 0 && rawMax == 0)
+        {
+            yMin = 0;
+            yMax = 5;
+            step = 1;
+        }
+        else
+        {
+            var rawSpan = Math.Max(1, rawMax - rawMin);
+            step = NiceTickSteps[^1];
+            foreach (var candidate in NiceTickSteps)
+            {
+                var minSteps = rawMin < 0 ? (int)Math.Ceiling(Math.Abs((double)rawMin) / candidate) : 0;
+                var maxSteps = (int)Math.Ceiling(Math.Max(1.0, (double)rawMax) / candidate);
+                if (minSteps + maxSteps <= 6 && rawSpan >= 0)
+                {
+                    step = candidate;
+                    break;
+                }
+            }
+
+            yMin = rawMin < 0 ? -(int)Math.Ceiling(Math.Abs((double)rawMin) / step) * step : 0;
+            yMax = (int)Math.Ceiling(Math.Max(1.0, (double)rawMax) / step) * step;
+            if (yMin == 0 && step == 1 && yMax < 4)
+                yMax = 4;
+        }
+
+        var ySpan = Math.Max(1.0, (double)(yMax - yMin));
+        double MapY(double v) => plotBottom - ((v - yMin) / ySpan * plotHeight);
+
+        var inv = CultureInfo.InvariantCulture;
+        var ticks = new List<TalentFlowTick>();
+        for (var val = yMax; val >= yMin; val -= step)
+        {
+            var y = MapY(val);
+            ticks.Add(new TalentFlowTick(
+                val,
+                y.ToString("F2", inv),
+                (y + 3.8).ToString("F2", inv)));
+        }
+
+        var zeroY = MapY(0);
+        var slotW = plotWidth / points.Count;
+        var barW = Math.Clamp(slotW * 0.21, 7.0, 32.0);
+        var barGap = Math.Clamp(slotW * 0.16, 4.0, 26.0);
+
+        var columns = new List<TalentFlowColumn>(points.Count);
+        var splineCoords = new List<(double X, double Y)>(points.Count);
+
+        for (var i = 0; i < points.Count; i++)
+        {
+            var pt = points[i];
+            var slotX = plotLeft + i * slotW;
+            var centerX = slotX + slotW / 2.0;
+
+            var hiresX = centerX - barGap / 2.0 - barW;
+            var exitsX = centerX + barGap / 2.0;
+
+            var hiresPath = pt.Hires > 0
+                ? BuildTopRoundedBarPath(hiresX, MapY(pt.Hires), zeroY, barW, 4.0)
+                : string.Empty;
+
+            var exitsPath = pt.Exits > 0
+                ? BuildTopRoundedBarPath(exitsX, MapY(pt.Exits), zeroY, barW, 4.0)
+                : string.Empty;
+
+            var netY = MapY(pt.Net);
+            splineCoords.Add((centerX, netY));
+
+            columns.Add(new TalentFlowColumn(
+                pt.MonthLabel,
+                pt.Hires,
+                pt.Exits,
+                pt.Net,
+                slotX.ToString("F2", inv),
+                slotW.ToString("F2", inv),
+                centerX.ToString("F2", inv),
+                netY.ToString("F2", inv),
+                hiresPath,
+                exitsPath));
+        }
+
+        var splinePath = BuildSmoothSplinePath(splineCoords, plotTop, plotBottom);
+        return new TalentFlowChartModel(ticks, columns, splinePath);
+    }
+
+    private static string BuildTopRoundedBarPath(double x, double topY, double bottomY, double width, double radius)
+    {
+        var height = bottomY - topY;
+        if (height <= 0.5 || width <= 0.5)
+            return string.Empty;
+
+        var r = Math.Min(radius, Math.Min(width / 2.0, height));
+        var right = x + width;
+        var inv = CultureInfo.InvariantCulture;
+
+        return string.Create(inv,
+            $"M {x:F2} {bottomY:F2} L {x:F2} {topY + r:F2} Q {x:F2} {topY:F2} {x + r:F2} {topY:F2} L {right - r:F2} {topY:F2} Q {right:F2} {topY:F2} {right:F2} {topY + r:F2} L {right:F2} {bottomY:F2} Z");
+    }
+
+    private static string BuildSmoothSplinePath(IReadOnlyList<(double X, double Y)> pts, double minY, double maxY)
+    {
+        if (pts.Count < 2)
+            return string.Empty;
+
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new System.Text.StringBuilder();
+        sb.Append(string.Create(inv, $"M {pts[0].X:F2} {pts[0].Y:F2}"));
+
+        for (var i = 0; i < pts.Count - 1; i++)
+        {
+            var p0 = pts[Math.Max(0, i - 1)];
+            var p1 = pts[i];
+            var p2 = pts[i + 1];
+            var p3 = pts[Math.Min(pts.Count - 1, i + 2)];
+
+            var cp1x = p1.X + (p2.X - p0.X) / 6.0;
+            var cp1y = Math.Clamp(p1.Y + (p2.Y - p0.Y) / 6.0, minY, maxY);
+            var cp2x = p2.X - (p3.X - p1.X) / 6.0;
+            var cp2y = Math.Clamp(p2.Y - (p3.Y - p1.Y) / 6.0, minY, maxY);
+
+            sb.Append(string.Create(inv, $" C {cp1x:F2} {cp1y:F2}, {cp2x:F2} {cp2y:F2}, {p2.X:F2} {p2.Y:F2}"));
+        }
+
+        return sb.ToString();
+    }
+
+    private static readonly string[] DonutPalette =
+    [
+        "#5b5ce6", // Indigo
+        "#8b5cf6", // Purple
+        "#3b82f6", // Blue
+        "#ec4899", // Pink
+        "#10b981", // Emerald
+        "#f59e0b", // Amber
+        "#06b6d4", // Cyan
+        "#64748b"  // Slate (Other)
+    ];
+
+    private sealed record DonutSlice(string Name, int Count, decimal Percent, string Color, string PathData);
+    private sealed record GrowthHighlight(string Name, int Percent, bool HasGrowth);
+
+    private static List<DonutSlice> BuildDepartmentSlices(IReadOnlyList<DepartmentAnalyticsRow> departments, int totalHeadcount)
+    {
+        var active = departments.Where(d => d.Headcount > 0).ToList();
+        if (active.Count == 0) return [];
+
+        var items = new List<(string Name, int Count)>();
+        if (active.Count <= 7)
+        {
+            foreach (var d in active)
+                items.Add((d.DepartmentName, d.Headcount));
+        }
+        else
+        {
+            foreach (var d in active.Take(7))
+                items.Add((d.DepartmentName, d.Headcount));
+
+            var restCount = active.Skip(7).Sum(d => d.Headcount);
+            if (restCount > 0)
+                items.Add(($"Other ({active.Count - 7})", restCount));
+        }
+
+        var sum = Math.Max(1, items.Sum(x => x.Count));
+        var denominator = Math.Max(1, totalHeadcount > 0 ? totalHeadcount : sum);
+
+        var slices = new List<DonutSlice>(items.Count);
+        var currentAngle = -90.0;
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var (name, count) = items[i];
+            var sweep = i == items.Count - 1
+                ? 270.0 - currentAngle
+                : (double)count / sum * 360.0;
+
+            var nextAngle = currentAngle + Math.Max(0.5, sweep);
+            var color = DonutPalette[i % DonutPalette.Length];
+            var pct = Math.Round((decimal)count * 100m / denominator, 1);
+            var path = items.Count == 1 ? "" : DescribeDonutSlice(100, 100, 84, 54, currentAngle, nextAngle);
+
+            slices.Add(new DonutSlice(name, count, pct, color, path));
+            currentAngle = nextAngle;
+        }
+
+        return slices;
+    }
+
+    private static string DescribeDonutSlice(double cx, double cy, double outerR, double innerR, double startDeg, double endDeg)
+    {
+        var startRad = startDeg * Math.PI / 180.0;
+        var endRad = endDeg * Math.PI / 180.0;
+
+        var x1 = cx + outerR * Math.Cos(startRad);
+        var y1 = cy + outerR * Math.Sin(startRad);
+        var x2 = cx + outerR * Math.Cos(endRad);
+        var y2 = cy + outerR * Math.Sin(endRad);
+
+        var x3 = cx + innerR * Math.Cos(endRad);
+        var y3 = cy + innerR * Math.Sin(endRad);
+        var x4 = cx + innerR * Math.Cos(startRad);
+        var y4 = cy + innerR * Math.Sin(startRad);
+
+        var largeArc = (endDeg - startDeg) > 180.0 ? 1 : 0;
+        var inv = CultureInfo.InvariantCulture;
+
+        return string.Create(inv,
+            $"M {x1:F2} {y1:F2} A {outerR:F2} {outerR:F2} 0 {largeArc} 1 {x2:F2} {y2:F2} L {x3:F2} {y3:F2} A {innerR:F2} {innerR:F2} 0 {largeArc} 0 {x4:F2} {y4:F2} Z");
+    }
+
+    private static GrowthHighlight GetHighestGrowthDepartment(IReadOnlyList<DepartmentAnalyticsRow> departments)
+    {
+        var withHires = departments.Where(d => d.HiresLast12Months > 0).ToList();
+        if (withHires.Count == 0)
+            return new GrowthHighlight("", 0, false);
+
+        var best = withHires
+            .Select(d =>
+            {
+                var priorBase = Math.Max(1, d.Headcount - d.HiresLast12Months);
+                var pct = (int)Math.Round((double)d.HiresLast12Months * 100.0 / priorBase, MidpointRounding.AwayFromZero);
+                return (Dept: d, Pct: pct);
+            })
+            .OrderByDescending(x => x.Pct)
+            .ThenByDescending(x => x.Dept.HiresLast12Months)
+            .First();
+
+        return new GrowthHighlight(best.Dept.DepartmentName, best.Pct, true);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OrganisationId > 0 && OrganisationId != loadedOrgId)
+        {
+            loadedOrgId = OrganisationId;
+            selectedDepartmentId = 0;
+            selectedJobTypeId = 0;
+            await LoadAsync();
+        }
+    }
+
+    private async Task ChangePeriodAsync(int nextMonths)
+    {
+        if (months == nextMonths) return;
+        months = nextMonths;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (OrganisationId <= 0) return;
+        hoveredDeptIndex = null;
+        hoveredFlowIndex = null;
+        loading = true;
+        error = null;
+        try
+        {
+            data = await AnalyticsApi.GetAnalyticsAsync(
+                OrganisationId,
+                selectedDepartmentId > 0 ? selectedDepartmentId : null,
+                selectedJobTypeId > 0 ? selectedJobTypeId : null,
+                months);
+            if (data is null)
+                error = "You do not have access to analytics for this organisation.";
+        }
+        catch (HttpRequestException)
+        {
+            error = "Could not load organisation analytics.";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+
+    private static string FormatCompactMvr(decimal amount) => amount switch
+    {
+        >= 1_000_000m => $"{amount / 1_000_000m:0.##}M",
+        >= 1_000m => $"{amount / 1_000m:0.#}K",
+        _ => $"{amount:N0}"
+    };
+}

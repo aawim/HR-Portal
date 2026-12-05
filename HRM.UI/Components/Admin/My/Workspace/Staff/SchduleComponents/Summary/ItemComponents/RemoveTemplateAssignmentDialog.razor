@@ -2,57 +2,231 @@
 @using HRM.DTOs.StaffSchedule
 @using HRM.WorkPlanning.Abstractions.JobWorkTemplateAssignment
 @inject IJobWorkTemplateAssignmentService AssignmentService
+
 @if (IsOpen && Assignment != null)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-slate-950/40" @onclick="CloseAsync"></div>
-        <section role="dialog" aria-modal="true" aria-labelledby="end-schedule-title" class="relative w-full max-w-md space-y-4 rounded-xl border bg-white p-5 shadow-xl">
-            <h2 id="end-schedule-title" class="text-xl font-semibold">End schedule</h2>
-            <p class="text-sm">@Assignment.TemplateName</p>
-            @if (error != null) { <p role="alert" class="text-sm text-red-600">@error</p> }
-            <label class="block text-sm">Last scheduled day<InputDate class="mt-1 w-full rounded-lg border p-2.5" disabled="@saving" @bind-Value="lastDay" /></label>
-            <p class="text-sm text-slate-500">The schedule will remain active through @lastDay.ToString("dd MMM yyyy"). Other schedules are unaffected.</p>
-            <div class="flex flex-wrap justify-end gap-2">
-                <button class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled="@saving" @onclick="CloseAsync">Cancel</button>
-                <button class="inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" disabled="@(!CanSave)" @onclick="SaveAsync">@(saving ? "Saving..." : "Save end date")</button>
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="remove-schedule-title"
+         @onclick="CloseAsync">
+        <section class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-2xl flex flex-col gap-2 text-slate-900 dark:text-slate-100"
+                 @onclick:stopPropagation="true">
+
+            <!-- Modal Header -->
+            <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-2 py-1.5">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 id="remove-schedule-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                            Remove @(Assignment.SchedulePurpose == "Official" ? "Default Working Hours" : "Duty Schedule")
+                        </h2>
+                        <span class="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                            <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
+                            Remove
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 truncate">@Assignment.TemplateName</p>
+                </div>
+
+                <button type="button"
+                        class="app-button app-button-ghost app-button-sm app-button-icon"
+                        disabled="@saving"
+                        title="Close"
+                        aria-label="Close remove schedule modal"
+                        @onclick="CloseAsync">
+                    <AppIcon Name="bi-x-lg" Class="text-xs" />
+                </button>
+            </header>
+
+            <!-- Modal Body -->
+            <div class="p-2 flex flex-col gap-2 text-xs">
+                @if (error != null)
+                {
+                    <div role="alert" class="flex items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-2 text-xs text-rose-800 dark:text-rose-200">
+                        <span>@error</span>
+                        <button type="button" class="font-bold text-rose-600 hover:text-rose-800 px-1" @onclick="() => error = null" aria-label="Dismiss error">✕</button>
+                    </div>
+                }
+
+                <!-- Selected Schedule Details -->
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-2 flex flex-col gap-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-slate-900 dark:text-slate-100">@Assignment.TemplateName</span>
+                        @if (Assignment.DefaultStartTime.HasValue && Assignment.DefaultEndTime.HasValue && Assignment.ScheduleMode != "Rotation")
+                        {
+                            <span class="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-md">
+                                @Assignment.DefaultStartTime.Value.ToString("HH:mm")–@Assignment.DefaultEndTime.Value.ToString("HH:mm")
+                            </span>
+                        }
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Effective @Assignment.EffectiveFrom.ToString("dd MMM yyyy") @(Assignment.EffectiveTo.HasValue ? $"– {Assignment.EffectiveTo.Value:dd MMM yyyy}" : "onwards")
+                    </p>
+                </div>
+
+                @if (Assignment.SchedulePurpose == "Official")
+                {
+                    <div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 p-2 text-[11px] text-amber-800 dark:text-amber-200">
+                        Active jobs require continuous default working hours. To switch to another schedule while employed, use <strong>Edit</strong> instead.
+                    </div>
+                }
+
+                <!-- Removal Mode -->
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-2 flex flex-col gap-2">
+                    <div class="flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-xs">
+                        <button type="button"
+                                class="flex-1 rounded-md px-2.5 py-1 font-semibold transition @(removalMode == "Cancel" ? "bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900")"
+                                disabled="@saving"
+                                @onclick='() => removalMode = "Cancel"'>
+                            Remove Immediately
+                        </button>
+                        <button type="button"
+                                class="flex-1 rounded-md px-2.5 py-1 font-semibold transition @(removalMode == "EndAfter" ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs" : "text-slate-600 dark:text-slate-400 hover:text-slate-900")"
+                                disabled="@saving"
+                                @onclick='() => removalMode = "EndAfter"'>
+                            Set Last Active Day
+                        </button>
+                    </div>
+
+                    @if (removalMode == "EndAfter")
+                    {
+                        <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 p-1">
+                            Last Scheduled Day
+                            <InputDate class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                       disabled="@saving"
+                                       @bind-Value="lastDay" />
+                        </label>
+                        <p class="px-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Remains active through <strong>@lastDay.ToString("dd MMM yyyy")</strong> and ends starting @lastDay.AddDays(1).ToString("dd MMM yyyy").
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="px-1 text-[11px] text-slate-600 dark:text-slate-300">
+                            Removes this schedule assignment from its start date (<strong>@Assignment.EffectiveFrom.ToString("dd MMM yyyy")</strong>) and rebuilds any unused future work plans.
+                        </p>
+                    }
+                </div>
             </div>
+
+            <!-- Modal Footer -->
+            <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 px-2 py-1.5">
+                <div>
+                    @if (OnEditInstead.HasDelegate)
+                    {
+                        <button type="button"
+                                class="app-button app-button-secondary app-button-sm"
+                                disabled="@saving"
+                                @onclick="SwitchToEditAsync">
+                            <AppIcon Name="bi-pencil-square" Class="text-xs" />
+                            <span>Edit Instead</span>
+                        </button>
+                    }
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 ml-auto">
+                    <button type="button"
+                            class="app-button app-button-secondary app-button-sm"
+                            disabled="@saving"
+                            @onclick="CloseAsync">
+                        <span>Cancel</span>
+                    </button>
+                    <button type="button"
+                            class="app-button app-button-danger app-button-sm"
+                            disabled="@(!CanSave)"
+                            @onclick="SaveAsync">
+                        <AppIcon Name="bi-trash" Class="text-xs" />
+                        <span>@(saving ? "Removing…" : removalMode == "EndAfter" ? "Save End Date" : "Remove Schedule")</span>
+                    </button>
+                </div>
+            </footer>
         </section>
     </div>
 }
+
 @code {
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
     [Parameter] public int JobId { get; set; }
     [Parameter] public CurrentWorkTemplateAssignmentDto? Assignment { get; set; }
     [Parameter] public EventCallback OnRemoved { get; set; }
+    [Parameter] public EventCallback<CurrentWorkTemplateAssignmentDto> OnEditInstead { get; set; }
+
+    private string removalMode = "Cancel";
     private DateTime lastDay = DateTime.UtcNow.AddHours(5).Date;
     private bool saving, wasOpen;
     private string? error;
-    private bool CanSave => !saving && Assignment != null && lastDay.Date >= Assignment.EffectiveFrom.Date &&
-        lastDay.Date < DateTime.MaxValue.Date && (!Assignment.EffectiveTo.HasValue || lastDay.Date <= Assignment.EffectiveTo.Value.Date);
+
+    private bool CanSave => !saving && Assignment != null && (removalMode == "Cancel" ||
+        (lastDay.Date >= Assignment.EffectiveFrom.Date &&
+         lastDay.Date < DateTime.MaxValue.Date &&
+         (!Assignment.EffectiveTo.HasValue || lastDay.Date <= Assignment.EffectiveTo.Value.Date)));
+
     protected override void OnParametersSet()
     {
         if (IsOpen && !wasOpen)
         {
-            lastDay = DateTime.UtcNow.AddHours(5).Date;
-            if (Assignment != null && lastDay < Assignment.EffectiveFrom.Date) lastDay = Assignment.EffectiveFrom.Date;
+            var today = DateTime.UtcNow.AddHours(5).Date;
+            lastDay = today;
+            if (Assignment != null)
+            {
+                if (lastDay < Assignment.EffectiveFrom.Date)
+                    lastDay = Assignment.EffectiveFrom.Date;
+                if (Assignment.EffectiveTo.HasValue && lastDay > Assignment.EffectiveTo.Value.Date)
+                    lastDay = Assignment.EffectiveTo.Value.Date;
+
+                // Default to "EndAfter" if the schedule started before today so past attendance history stays intact, else "Cancel".
+                removalMode = Assignment.EffectiveFrom.Date < today ? "EndAfter" : "Cancel";
+            }
             error = null;
         }
         wasOpen = IsOpen;
     }
+
     private async Task SaveAsync()
     {
-        if (!CanSave) return;
-        saving = true; error = null;
+        if (!CanSave || Assignment is null) return;
+        saving = true;
+        error = null;
         try
         {
-            var result = await AssignmentService.RemoveAsync(new() { JobId = JobId,
-                JobWorkTemplateAssignmentId = Assignment!.JobWorkTemplateAssignmentId, EffectiveDate = lastDay.Date.AddDays(1) });
-            if (!result.Success) { error = result.Message; return; }
-            await OnRemoved.InvokeAsync(); await IsOpenChanged.InvokeAsync(false);
+            var effectiveRemovalDate = removalMode == "Cancel"
+                ? Assignment.EffectiveFrom.Date
+                : lastDay.Date.AddDays(1);
+
+            var result = await AssignmentService.RemoveAsync(new()
+            {
+                JobId = JobId,
+                JobWorkTemplateAssignmentId = Assignment.JobWorkTemplateAssignmentId,
+                EffectiveDate = effectiveRemovalDate
+            });
+
+            if (!result.Success)
+            {
+                error = result.Message;
+                return;
+            }
+
+            await OnRemoved.InvokeAsync();
+            await IsOpenChanged.InvokeAsync(false);
         }
-        catch { error = "The end date could not be saved. Please try again."; }
-        finally { saving = false; }
+        catch
+        {
+            error = "The schedule could not be removed. Please try again.";
+        }
+        finally
+        {
+            saving = false;
+        }
     }
+
+    private async Task SwitchToEditAsync()
+    {
+        if (saving || Assignment is null) return;
+        var target = Assignment;
+        await IsOpenChanged.InvokeAsync(false);
+        await OnEditInstead.InvokeAsync(target);
+    }
+
     private Task CloseAsync() => saving ? Task.CompletedTask : IsOpenChanged.InvokeAsync(false);
 }

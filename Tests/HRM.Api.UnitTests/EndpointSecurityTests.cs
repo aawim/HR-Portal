@@ -44,6 +44,7 @@ public sealed class EndpointSecurityTests
                     services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddScheme<AuthenticationSchemeOptions, TestAuthentication>(CookieAuthenticationDefaults.AuthenticationScheme, _ => { });
                 services.AddSingleton<IUserAccessService>(Access);
                 services.AddSingleton<IDbContextFactory<HrmTeContext>>(new QueryFactory());
+                services.AddSingleton<IOperationLogService>(StubProxy.For<IOperationLogService>((_, _) => Task.FromResult(new OperationLog { OperationLogId = 1 })));
                 services.AddSingleton<IAttendanceRequestService>(Attendance);
                 if (rootAuthentication)
                 {
@@ -202,6 +203,7 @@ public sealed class EndpointSecurityTests
         public Task<StaffWorkspaceIdentity?> GetStaffIdentityAsync(int staffId, CancellationToken ct = default)
         { Reads++; return Task.FromResult<StaffWorkspaceIdentity?>(new("Staff", false)); }
         public Task<WorkspaceSearchPage> SearchAsync(WorkspaceSearchFilter filter, CancellationToken ct = default) => Task.FromResult(new WorkspaceSearchPage([], []));
+        public Task<List<StaffJobHistorySummaryDto>> GetStaffJobHistoryAsync(int staffId, CancellationToken ct = default) => Task.FromResult(new List<StaffJobHistorySummaryDto>());
     }
     public sealed class AttendanceStub : IAttendanceRequestService
     {

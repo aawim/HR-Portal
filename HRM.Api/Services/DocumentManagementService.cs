@@ -29,7 +29,8 @@ public sealed class DocumentManagementService(
     IDocumentStorageProvider storage,
     IOperationLogService logs,
     IRequestService requests,
-    ILogger<DocumentManagementService> logger)
+    ILogger<DocumentManagementService> logger,
+    HRM.ActivityLogs.Abstractions.IActivityLogService? activityLogs = null)
     : DocumentManagementServiceContracts.IOperations
 {
     private static int _schemaInitialized;
@@ -1253,6 +1254,11 @@ public sealed class DocumentManagementService(
         if (docType is null)
             return ServiceResult.Fail("Selected Document Type is invalid or inactive.");
 
+        if (string.Equals(docType.Code, "APPOINTMENT_CONTRACT", StringComparison.OrdinalIgnoreCase)
+            && actor.IndividualId > 0
+            && input.SubjectIndividualId == actor.IndividualId)
+            return ServiceResult.Fail("You cannot upload an appointment contract for your own staff record. HR must issue it and you can review and accept it from the online portal.");
+
         if (!isHrOrAdmin && !docType.AllowEmployeeUpload && !actor.HasPermission(Permissions.DocumentUpload))
             return ServiceResult.Fail($"Only HR Administrators may upload documents of type '{docType.Name}'.");
 
@@ -1698,6 +1704,14 @@ public sealed class DocumentManagementService(
             OccurredAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
+
+        if (!isPreview && activityLogs is not null)
+        {
+            await activityLogs.RecordDocumentDownloadAsync(
+                doc.DocumentId.ToString(),
+                doc.Title ?? targetVersion.OriginalFileName,
+                doc.OrganisationId);
+        }
 
         return new DmsDocumentDownloadDto
         {

@@ -1,0 +1,195 @@
+@page "/online/talent/assessments/{AssessmentId:int}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using HRM.TalentManagement.Application.Abstractions
+@using HRM.TalentManagement.Application.Contracts
+@using HRM.TalentManagement.Domain.Constants
+@inject ITalentAssessmentService Assessments
+@inject ITalentDevelopmentService Development
+@inject ITalentInsightService Insights
+@inject HRM.Services.ToastService Toast
+
+<PageTitle>Talent Assessment</PageTitle>
+<section class="w-full min-w-0 p-2 space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+        <div class="min-w-0">
+            <a href="/online/talent" class="text-[11px] font-semibold text-teal-700">← Talent Management</a>
+            <div class="mt-1 flex flex-wrap items-center gap-2"><h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">@(detail?.Header.EmployeeName ?? "Talent assessment")</h1>@if (detail is not null) { <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold">@detail.Header.Status</span> }</div>
+            <p class="text-xs text-slate-500">@detail?.Header.CycleName · @detail?.FrameworkName version @detail?.FrameworkVersionNumber</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="CollectEvidenceAsync" disabled="@(busy || detail is null)">Collect evidence</button>
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="RecalculateAsync" disabled="@(busy || detail is null)">Recalculate</button>
+        </div>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div role="status" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">@message</div>
+    }
+    @if (busy && detail is null)
+    {
+        <div class="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">Loading assessment…</div>
+    }
+    else if (detail is null)
+    {
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-sm text-rose-700">This assessment is unavailable or outside your authorised scope.</div>
+    }
+    else
+    {
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            @ScoreCard("Performance", detail.Performance.ScorePercent, detail.Performance.Band, detail.Performance.CompletenessPercent)
+            @ScoreCard("Potential", detail.Potential.ScorePercent, detail.Potential.Band, detail.Potential.CompletenessPercent)
+            @ScoreCard("Evidence", detail.Header.EvidenceCoveragePercent, "Coverage", detail.Header.EvidenceCoveragePercent)
+            @ScoreCard("9-Box", detail.Header.BoxNumber, detail.Header.BoxName ?? "Unclassified", detail.Header.BoxNumber.HasValue ? 100 : 0)
+        </div>
+
+        <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(18rem,4fr)]">
+            <main class="min-w-0 space-y-4">
+                @foreach (var dimension in new[] { TalentDimensions.Performance, TalentDimensions.Potential })
+                {
+                    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                        <div class="border-b border-slate-100 pb-2 dark:border-slate-800"><h2 class="text-sm font-bold">@dimension criteria</h2><p class="text-xs text-slate-500">Use behavioural anchors and supporting evidence when selecting a rating.</p></div>
+                        @foreach (var criterion in detail.Criteria.Where(x => x.Dimension == dimension).OrderBy(x => x.SortOrder))
+                        {
+                            var rating = ratings[criterion.CriterionId];
+                            <article class="rounded-xl border border-slate-200 p-3 dark:border-slate-700 space-y-2">
+                                <div class="flex flex-wrap items-start justify-between gap-2"><div><h3 class="text-xs font-bold">@criterion.Name @if (criterion.IsMandatory) { <span class="text-rose-600">*</span> }</h3><p class="text-[11px] text-slate-500">@criterion.Description</p></div><span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold">@criterion.WeightPercent.ToString("0.#")%</span></div>
+                                <div class="grid gap-2 md:grid-cols-3">
+                                    <label class="text-[11px] font-medium">Rating
+                                        <InputSelect class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="rating.Value">
+                                            <option value="">Not assessed</option>
+                                            @foreach (var scale in detail.RatingScale) { <option value="@scale.RatingValue">@scale.RatingValue — @scale.Label</option> }
+                                        </InputSelect>
+                                    </label>
+                                    <label class="text-[11px] font-medium md:col-span-2">Comment
+                                        <InputText class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="rating.Comment" />
+                                    </label>
+                                    <label class="text-[11px] font-medium md:col-span-3">Evidence reference
+                                        <InputText class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="rating.Evidence" />
+                                    </label>
+                                </div>
+                                @if (criterion.Anchors.Count > 0)
+                                {
+                                    <details class="text-[11px] text-slate-500"><summary class="cursor-pointer font-semibold">Behavioural anchors</summary><ul class="mt-1 space-y-1 pl-4">@foreach (var anchor in criterion.Anchors) { <li><strong>@anchor.RatingValue:</strong> @anchor.Description</li> }</ul></details>
+                                }
+                            </article>
+                        }
+                    </section>
+                }
+            </main>
+
+            <aside class="min-w-0 space-y-4">
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+                    <div><h2 class="text-sm font-bold">Evaluator submission</h2><p class="text-xs text-slate-500">Source: @detail.MyEvaluatorSource · @detail.MyEvaluatorStatus</p></div>
+                    <label class="block text-xs font-medium">Overall comment<InputTextArea class="mt-1 min-h-24 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="overallComment" /></label>
+                    <label class="block text-xs font-medium">Career aspiration<InputTextArea class="mt-1 min-h-20 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="careerAspiration" /></label>
+                    <label class="block text-xs font-medium">Career pathway<InputText class="mt-1 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-800" @bind-Value="careerPathway" /></label>
+                    @if (detail.CanSubmit)
+                    {
+                        <div class="flex flex-wrap gap-1.5"><button type="button" class="app-button app-button-secondary app-button-sm" @onclick="() => SaveAsync(false)" disabled="@busy">Save draft</button><button type="button" class="app-button app-button-primary app-button-sm" @onclick="() => SaveAsync(true)" disabled="@busy">Submit ratings</button></div>
+                    }
+                </section>
+
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-2">
+                    <h2 class="text-sm font-bold">Evidence</h2>
+                    @if (detail.Evidence.Count == 0) { <p class="text-xs text-slate-500">No evidence collected yet.</p> }
+                    @foreach (var evidence in detail.Evidence) { <div class="rounded-lg bg-slate-50 p-2 text-[11px] dark:bg-slate-800"><strong>@evidence.SourceModule</strong><p class="text-slate-500">@evidence.Summary</p></div> }
+                </section>
+
+                @if (insight is not null)
+                {
+                    <section class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-xs dark:border-indigo-900 dark:bg-indigo-950/30 space-y-2">
+                        <div><h2 class="text-sm font-bold">Advisory insight</h2><p class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">@insight.Method · Not AI generated</p></div>
+                        @if (insight.Strengths.Count > 0) { <div><h3 class="text-xs font-bold text-emerald-700">Strengths</h3><ul class="list-disc pl-4 text-[11px] text-slate-600">@foreach (var item in insight.Strengths) { <li>@item</li> }</ul></div> }
+                        @if (insight.Risks.Count > 0) { <div><h3 class="text-xs font-bold text-amber-700">Risks</h3><ul class="list-disc pl-4 text-[11px] text-slate-600">@foreach (var item in insight.Risks) { <li>@item</li> }</ul></div> }
+                        @if (insight.EvidenceGaps.Count > 0) { <div><h3 class="text-xs font-bold text-rose-700">Evidence gaps</h3><ul class="list-disc pl-4 text-[11px] text-slate-600">@foreach (var item in insight.EvidenceGaps) { <li>@item</li> }</ul></div> }
+                        <p class="border-t border-indigo-200 pt-2 text-[10px] text-slate-500">@insight.Disclaimer</p>
+                    </section>
+                }
+
+                @if (detail.CanApprove || detail.CanFinalise2 || detail.CanReopen || (detail.IsSelf && detail.Header.IsFinal))
+                {
+                    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-2">
+                        <h2 class="text-sm font-bold">Workflow actions</h2>
+                        <div class="flex flex-wrap gap-1.5">
+                            @if (detail.CanApprove) { <button class="app-button app-button-secondary app-button-sm" @onclick="ApproveAsync" disabled="@busy">Approve</button> }
+                            @if (detail.CanFinalise2) { <button class="app-button app-button-primary app-button-sm" @onclick="FinaliseAsync" disabled="@busy">Finalise</button> }
+                            @if (detail.IsSelf && detail.Header.IsFinal) { <button class="app-button app-button-primary app-button-sm" @onclick="AcknowledgeAsync" disabled="@busy">Acknowledge</button> }
+                            @if (detail.Header.IsFinal) { <button class="app-button app-button-secondary app-button-sm" @onclick="CreateDevelopmentPlanAsync" disabled="@busy">Create development plan</button> }
+                        </div>
+                    </section>
+                }
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public int AssessmentId { get; set; }
+    private TalentAssessmentDetailDto? detail;
+    private TalentInsightDto? insight;
+    private readonly Dictionary<int, RatingInput> ratings = [];
+    private bool busy = true;
+    private string? message, overallComment, careerAspiration, careerPathway;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        busy = true;
+        try
+        {
+            detail = await Assessments.GetAsync(AssessmentId); ratings.Clear();
+            insight = await Insights.GetAsync(AssessmentId);
+            if (detail is not null)
+            {
+                foreach (var criterion in detail.Criteria)
+                {
+                    var existing = detail.MyRatings.FirstOrDefault(x => x.CriterionId == criterion.CriterionId);
+                    ratings[criterion.CriterionId] = new() { Value = existing?.Value is { } v ? (int?)decimal.ToInt32(v) : null, Comment = existing?.Comment, Evidence = existing?.EvidenceReference };
+                }
+                careerAspiration = detail.CareerAspiration; careerPathway = detail.CareerPathway;
+            }
+        }
+        catch (Exception ex) { message = ex.Message; }
+        finally { busy = false; }
+    }
+    private RenderFragment ScoreCard(string label, decimal? value, string band, decimal completion) => @<article class="rounded-xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900"><p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">@label</p><p class="mt-1 text-xl font-bold">@(value?.ToString("0.#") ?? "—")</p><p class="text-[11px] text-slate-500">@band · @completion.ToString("0.#")% complete</p></article>;
+    private async Task SaveAsync(bool submit)
+    {
+        if (detail is null || detail.MyEvaluatorSource is null) return; busy = true;
+        try
+        {
+            var request = new SaveTalentRatingsRequest { AssessmentId = AssessmentId, SourceType = detail.MyEvaluatorSource, ConcurrencyVersion = detail.ConcurrencyVersion,
+                OverallComment = overallComment, CareerAspiration = careerAspiration, CareerPathway = careerPathway, Submit = submit,
+                Ratings = ratings.Select(x => new TalentRatingDto(x.Key, detail.MyEvaluatorSource, x.Value.Value.HasValue ? TalentRatingStates.Rated : TalentRatingStates.NotAssessed,
+                    x.Value.Value, x.Value.Comment, x.Value.Evidence)).ToList() };
+            var result = await Assessments.SaveRatingsAsync(request); message = result.Message; if (result.Success) { Toast.Success(result.Message); await LoadAsync(); } else Toast.Error(result.Message);
+        }
+        catch (Exception ex) { message = ex.Message; Toast.Error("Assessment could not be saved."); }
+        finally { busy = false; }
+    }
+    private async Task RunAsync(Func<Task<TalentActionResult>> action) { busy = true; try { var result = await action(); message = result.Message; if (result.Success) { Toast.Success(result.Message); await LoadAsync(); } else Toast.Error(result.Message); } catch (Exception ex) { message = ex.Message; } finally { busy = false; } }
+    private Task CollectEvidenceAsync() => RunAsync(() => Assessments.CollectEvidenceAsync(AssessmentId));
+    private Task RecalculateAsync() => RunAsync(() => Assessments.RecalculateAsync(AssessmentId));
+    private Task ApproveAsync() => RunAsync(() => Assessments.ApproveAsync(AssessmentId, null));
+    private Task FinaliseAsync() => RunAsync(() => Assessments.FinaliseAsync(AssessmentId));
+    private Task AcknowledgeAsync() => RunAsync(() => Assessments.AcknowledgeAsync(AssessmentId, null));
+    private async Task CreateDevelopmentPlanAsync()
+    {
+        if (detail is null) return; busy = true;
+        try
+        {
+            var suggested = await Development.SuggestAsync(AssessmentId);
+            if (suggested.Count == 0) { message = "No configured development recommendations are available for this placement."; return; }
+            var result = await Development.SaveAsync(new SaveDevelopmentPlanRequest { IndividualId = detail.Header.IndividualId, AssessmentId = AssessmentId,
+                CareerPathway = detail.CareerPathway, StartDate = DateTime.Today, TargetCompletionDate = DateTime.Today.AddMonths(12), NextReviewDate = DateTime.Today.AddMonths(3),
+                Objectives = suggested.Select(x => new SaveDevelopmentObjective { Objective = x.Objective, RequiredCompetency = x.RequiredCompetency, SuccessCriteria = x.SuccessCriteria,
+                    Actions = x.Actions.Select(a => new SaveDevelopmentAction { Action = a.Action, ActionType = a.ActionType, TargetDate = a.TargetDate }).ToList() }).ToList() });
+            message = result.Message; if (result.Success) Toast.Success(result.Message); else Toast.Error(result.Message);
+        }
+        catch (Exception ex) { message = ex.Message; }
+        finally { busy = false; }
+    }
+    private sealed class RatingInput { public int? Value { get; set; } public string? Comment { get; set; } public string? Evidence { get; set; } }
+}

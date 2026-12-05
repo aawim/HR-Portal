@@ -15,6 +15,8 @@ public class Project
 
     public int? TeamId { get; set; }
 
+    public int? OrganisationStructureId { get; set; }
+
     [Required]
     [MaxLength(200)]
     public string Name { get; set; } = string.Empty;
@@ -45,6 +47,7 @@ public class Project
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public virtual Team? Team { get; set; }
+    public virtual OrganisationStructure? OrganisationStructure { get; set; }
     public virtual ICollection<ProjectMember> Members { get; set; } = new List<ProjectMember>();
     public virtual ICollection<ProjectTask> Tasks { get; set; } = new List<ProjectTask>();
 }
@@ -123,6 +126,8 @@ public class ProjectTask
 
     public int ProjectId { get; set; }
 
+    public int? ParentTaskId { get; set; }
+
     [Required]
     [MaxLength(50)]
     public string TaskReference { get; set; } = string.Empty;
@@ -153,6 +158,8 @@ public class ProjectTask
 
     public int Progress { get; set; }
 
+    public int? DurationMinutes { get; set; }
+
     [MaxLength(1000)]
     public string? Remarks { get; set; }
 
@@ -163,4 +170,32 @@ public class ProjectTask
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public virtual Project Project { get; set; } = null!;
+    public virtual ProjectTask? ParentTask { get; set; }
+    public virtual ICollection<ProjectTask> SubTasks { get; set; } = new List<ProjectTask>();
+    public virtual ICollection<ProjectTaskComment> Comments { get; set; } = new List<ProjectTaskComment>();
+    public virtual ICollection<ProjectTaskDependency> Dependencies { get; set; } = new List<ProjectTaskDependency>();
+    public virtual ICollection<ProjectTaskDependency> DependentTasks { get; set; } = new List<ProjectTaskDependency>();
+}
+
+[Table("PR_ProjectTaskDependencies")]
+public class ProjectTaskDependency
+{
+    public int TaskId { get; set; }
+    public int DependsOnTaskId { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public virtual ProjectTask Task { get; set; } = null!;
+    public virtual ProjectTask DependsOnTask { get; set; } = null!;
+}
+
+[Table("PR_ProjectTaskComments")]
+public class ProjectTaskComment
+{
+    [Key]
+    public int CommentId { get; set; }
+    public int TaskId { get; set; }
+    public int AuthorStaffId { get; set; }
+    [MaxLength(200)] public string AuthorName { get; set; } = string.Empty;
+    [Required, MaxLength(2000)] public string CommentText { get; set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public virtual ProjectTask Task { get; set; } = null!;
 }

@@ -15,9 +15,11 @@ public sealed class ProjectMapping : IEntityTypeConfiguration<Project>
         b.Property(x => x.ProjectManagerName).HasMaxLength(200);
         b.Property(x => x.Status).HasMaxLength(50);
         b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(x => x.OrganisationStructure).WithMany().HasForeignKey(x => x.OrganisationStructureId).OnDelete(DeleteBehavior.SetNull);
         b.HasMany(x => x.Members).WithOne(x => x.Project).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Tasks).WithOne(x => x.Project).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => new { x.OrganisationId, x.Status });
+        b.HasIndex(x => x.OrganisationStructureId);
     }
 }
 
@@ -60,8 +62,35 @@ public sealed class ProjectTaskMapping : IEntityTypeConfiguration<ProjectTask>
         b.Property(x => x.Status).HasMaxLength(50);
         b.Property(x => x.Priority).HasMaxLength(20);
         b.Property(x => x.Remarks).HasMaxLength(1000);
+        b.HasOne(x => x.ParentTask).WithMany(x => x.SubTasks).HasForeignKey(x => x.ParentTaskId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.ProjectId, x.Status });
+        b.HasIndex(x => x.ParentTaskId);
         b.HasIndex(x => x.AssignedStaffId);
+    }
+}
+
+public sealed class ProjectTaskCommentMapping : IEntityTypeConfiguration<ProjectTaskComment>
+{
+    public void Configure(EntityTypeBuilder<ProjectTaskComment> b)
+    {
+        b.ToTable("PR_ProjectTaskComments");
+        b.HasKey(x => x.CommentId);
+        b.Property(x => x.AuthorName).HasMaxLength(200).IsRequired();
+        b.Property(x => x.CommentText).HasMaxLength(2000).IsRequired();
+        b.HasOne(x => x.Task).WithMany(x => x.Comments).HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.TaskId, x.CreatedAtUtc });
+    }
+}
+
+public sealed class ProjectTaskDependencyMapping : IEntityTypeConfiguration<ProjectTaskDependency>
+{
+    public void Configure(EntityTypeBuilder<ProjectTaskDependency> b)
+    {
+        b.ToTable("PR_ProjectTaskDependencies");
+        b.HasKey(x => new { x.TaskId, x.DependsOnTaskId });
+        b.HasOne(x => x.Task).WithMany(x => x.Dependencies).HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.DependsOnTask).WithMany(x => x.DependentTasks).HasForeignKey(x => x.DependsOnTaskId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.DependsOnTaskId);
     }
 }
 
@@ -115,6 +144,8 @@ public partial class HrmTeContext
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
     public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
+    public DbSet<ProjectTaskComment> ProjectTaskComments => Set<ProjectTaskComment>();
+    public DbSet<ProjectTaskDependency> ProjectTaskDependencies => Set<ProjectTaskDependency>();
     public DbSet<ProjectAssignmentHistory> ProjectAssignmentHistories => Set<ProjectAssignmentHistory>();
     public DbSet<Evaluation> Evaluations => Set<Evaluation>();
     public DbSet<EvaluationScore> EvaluationScores => Set<EvaluationScore>();

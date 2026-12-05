@@ -37,7 +37,12 @@ public sealed record JobMatrixProfile
     public string Qualifications {get;set;}="";
     public string Duties {get;set;}="";
 }
-public sealed record PositionMatrixInput(int JobMatrixId,int TitleId,int Slots,DateTime From,DateTime? To);
+public sealed record PositionMatrixInput(int JobMatrixId,int TitleId,int Slots,DateTime From,DateTime? To,int? JobMatrixStepId=null)
+{
+    public int FrameworkId {get;init;}
+    public int? SourcePositionId {get;init;}
+    public string? CustomPositionName {get;init;}
+}
 public sealed record PositionPayInfo(string Currency,decimal BasicSalary,decimal JobAllowance,List<MatrixBenefitInput> Benefits)
 {
     public List<MatrixStepOption> Steps {get;init;}=[];
@@ -55,4 +60,5 @@ public sealed record PayFrameworkData(List<PositionFrameworkOption> Frameworks,L
     public List<StudyFieldOption> StudyFields {get;init;}=[];
     public List<ExperienceAreaOption> ExperienceAreas {get;init;}=[];
     public List<ProfessionRequirementOption> RequirementTemplates {get;init;}=[];
+    public List<PositionLookup> PositionSources {get;init;}=[];
 }

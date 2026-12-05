@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using HRM.Application.Features.Payroll;
 using HRM.DTOs;
 
 namespace HRM.Application.Contracts.Pages;
@@ -166,13 +167,46 @@ public sealed record PayslipRow(
     List<PayrollLineItemRow> EmployerItems
 );
 
+public sealed record PayrollTaxBracketDto(
+    decimal MinAmount,
+    decimal? MaxAmount,
+    decimal RatePercentage
+);
+
 public sealed record PayrollConfigurationDto(
     decimal EmployeePensionPercentage,
     decimal EmployerPensionPercentage,
     decimal OvertimeMultiplier,
     int DefaultPaymentDay,
     int AttendanceCutoffDay,
-    int AdjustmentCutoffDay
+    int AdjustmentCutoffDay,
+    decimal HolidayOvertimeMultiplier = 1.50m,
+    decimal OvertimeHourlyDivisor = 180m,
+    bool AllowancesArePensionable = false,
+    List<string>? PensionablePayComponents = null,
+    bool PensionMaldiviansOnly = true,
+    int PensionMinAge = 16,
+    int PensionMaxAge = 65,
+    decimal MinimumWageMonthly = 7000m,
+    decimal MaxDeductionPercentage = 40m,
+    decimal RamadanAllowanceAmount = 3000m,
+    string UnpaidLeaveDivisorMode = "CalendarDays",
+    bool RequireBankAccountForPayment = true,
+    string DefaultCurrencyCode = "MVR",
+    List<PayrollTaxBracketDto>? TaxBrackets = null,
+    string EmploymentSector = "CivilService",
+    bool MinimumWageMaldiviansOnly = true,
+    List<PayrollEmployeeTaxProfile>? EmployeeTaxProfiles = null,
+    decimal GratuityDaysPerYear = 0m,
+    bool DeductAttendanceAllowanceOnLeave = false,
+    string AttendanceAllowancePositionIds = "",
+    string AttendanceAllowanceLeaveTypeCodes = "",
+    string AttendanceAllowanceTypeNames = "Attendance Allowance",
+    bool DeductServiceAllowanceOnSickLeave = false,
+    string ServiceAllowanceLeaveTypeCodes = "SICK",
+    string ServiceAllowanceTypeNames = "Service Allowance",
+    List<PayrollLookupOption>? AttendanceAllowancePositionOptions = null,
+    List<PayrollLookupOption>? LeaveTypeOptions = null
 );
 
 public sealed record UpdatePayrollConfigurationInput(
@@ -181,7 +215,51 @@ public sealed record UpdatePayrollConfigurationInput(
     decimal OvertimeMultiplier,
     int DefaultPaymentDay,
     int AttendanceCutoffDay,
-    int AdjustmentCutoffDay
+    int AdjustmentCutoffDay,
+    decimal HolidayOvertimeMultiplier = 1.50m,
+    decimal OvertimeHourlyDivisor = 180m,
+    bool AllowancesArePensionable = false,
+    List<string>? PensionablePayComponents = null,
+    bool PensionMaldiviansOnly = true,
+    int PensionMinAge = 16,
+    int PensionMaxAge = 65,
+    decimal MinimumWageMonthly = 7000m,
+    decimal MaxDeductionPercentage = 40m,
+    decimal RamadanAllowanceAmount = 3000m,
+    string UnpaidLeaveDivisorMode = "CalendarDays",
+    bool RequireBankAccountForPayment = true,
+    string DefaultCurrencyCode = "MVR",
+    List<PayrollTaxBracketDto>? TaxBrackets = null,
+    string EmploymentSector = "CivilService",
+    bool MinimumWageMaldiviansOnly = true,
+    List<PayrollEmployeeTaxProfile>? EmployeeTaxProfiles = null,
+    decimal GratuityDaysPerYear = 0m,
+    bool DeductAttendanceAllowanceOnLeave = false,
+    string AttendanceAllowancePositionIds = "",
+    string AttendanceAllowanceLeaveTypeCodes = "",
+    string AttendanceAllowanceTypeNames = "Attendance Allowance",
+    bool DeductServiceAllowanceOnSickLeave = false,
+    string ServiceAllowanceLeaveTypeCodes = "SICK",
+    string ServiceAllowanceTypeNames = "Service Allowance"
+);
+
+// Effective-dated employee declarations/directions, stored in the existing statutory policy JSON.
+public sealed record PayrollEmployeeTaxProfile(
+    int IndividualId,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo = null,
+    string TaxTreatment = "Primary",
+    string AuthorityReference = "",
+    decimal? RegularMonthlyTaxableRemuneration = null,
+    decimal? EstimatedAnnualTaxableRemuneration = null,
+    int AccountingPeriodDays = 365,
+    decimal OpeningTaxableRemuneration = 0,
+    decimal OpeningTaxWithheld = 0,
+    DateOnly? OpeningBalanceThrough = null,
+    bool ExemptionCeased = false,
+    bool VoluntaryExpatriatePension = false,
+    decimal MonthlyTaxableNonCashBenefits = 0,
+    List<PayrollTaxBracketDto>? DirectedTaxBrackets = null
 );
 
 public sealed record UpdatePayrollPeriodInput(
@@ -193,8 +271,52 @@ public sealed record UpdatePayrollPeriodInput(
     DateOnly PaymentDate
 );
 
+public sealed record PayrollAdjustmentInput(
+    int PayrollRunId,
+    int JobId,
+    string ComponentCode,
+    string Description,
+    decimal Amount,
+    bool IsAddition
+);
+
+public sealed record PayrollScopeDepartmentOption(
+    int OrganisationStructureId,
+    string Name
+);
+
+public sealed record PayrollScopeTeamOption(
+    int TeamId,
+    string Name,
+    int? ParentTeamId,
+    int? OrganisationStructureId
+);
+
+public sealed record PayrollScopeEmployeeOption(
+    int IndividualId,
+    string EmployeeNumber,
+    string EmployeeName,
+    int OrganisationStructureId,
+    string DepartmentName,
+    List<int> TeamIds
+);
+
+public sealed record PayrollRunScopeOptions(
+    List<PayrollScopeDepartmentOption> Departments,
+    List<PayrollScopeTeamOption> Teams,
+    List<PayrollScopeEmployeeOption> Employees
+);
+
+public sealed record PayrollOrganisationOption(
+    int OrganisationId,
+    string OrganisationName
+);
+
+public sealed record PayrollLookupOption(int Id, string Code, string Name, string? Group = null);
+
 public interface IEnterprisePayroll
 {
+    Task<List<PayrollOrganisationOption>> GetOrganisationOptionsAsync();
     Task<PayrollConfigurationDto> GetConfigurationAsync();
     Task<ServiceResult> SaveConfigurationAsync(UpdatePayrollConfigurationInput input);
     Task<List<PayrollPeriodRow>> GetPeriodsAsync(int? year = null);
@@ -205,7 +327,8 @@ public interface IEnterprisePayroll
     Task<PayrollRunSummaryRow> GetRunDetailAsync(int runId);
     Task<PayrollProgressRow> GetProgressAsync(int runId);
     Task<ServiceResult> CreateRunAsync(CreatePayrollRunInput input);
-    Task<ServiceResult> QueueCalculationAsync(int runId);
+    Task<PayrollRunScopeOptions> GetRunScopeOptionsAsync();
+    Task<ServiceResult> QueueCalculationAsync(int runId, PayrollRunScope? scope = null);
     Task<ServiceResult> SubmitReviewAsync(int runId, string? comment = null);
     Task<ServiceResult> ApprovePayrollAsync(int runId, string? comment = null);
     Task<ServiceResult> FinalisePayrollAsync(int runId, string? comment = null);
@@ -218,4 +341,7 @@ public interface IEnterprisePayroll
     Task<ServiceResult> ReconcilePaymentBatchAsync(int paymentBatchId, string reference);
     Task<List<PayslipRow>> GetMyPayslipsAsync();
     Task<PayslipRow> GetPayslipDetailAsync(int payrollEmployeeId);
+    Task<string> ExportStatutoryReportAsync(int runId, string reportType);
+    Task<ServiceResult> GenerateRamadanAllowanceAsync(int runId);
+    Task<ServiceResult> AddAdjustmentAsync(PayrollAdjustmentInput input);
 }

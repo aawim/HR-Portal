@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HRM.Application.Features.Payroll;
@@ -6,6 +7,8 @@ using HRM.Models.Payroll;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using HRM.ErrorLogs.Models;
+using HRM.ErrorLogs.Services;
 
 namespace HRM.Payroll.Worker;
 
@@ -13,13 +16,15 @@ public sealed class Worker : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<Worker> _logger;
+    private readonly IErrorLogService? _errorLogService;
     private readonly string _workerInstanceId = $"Worker-{Environment.MachineName}-{Guid.NewGuid():N}";
     private readonly TimeSpan _leaseDuration = TimeSpan.FromMinutes(2);
 
-    public Worker(IServiceProvider serviceProvider, ILogger<Worker> logger)
+    public Worker(IServiceProvider serviceProvider, ILogger<Worker> logger, IErrorLogService? errorLogService = null)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _errorLogService = errorLogService;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -118,15 +123,27 @@ public sealed class Worker : BackgroundService
         {
             if (job.PayrollRunId.HasValue)
             {
+                PayrollRunScope? scope = null;
+                if (!string.IsNullOrWhiteSpace(job.PayloadJson))
+                {
+                    try
+                    {
+                        scope = JsonSerializer.Deserialize<PayrollRunScope>(job.PayloadJson);
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogWarning(ex, "Could not read payroll run scope payload for job {JobId}; running full organisation scope.", job.JobId);
+                    }
+                }
+
                 switch (job.JobType)
                 {
                     case PayrollJobType.CalculateBatch:
                     case PayrollJobType.PrepareSnapshot:
-                        await processor.ProcessRunBatchesAsync(job.OrganisationId, job.PayrollRunId.Value, stoppingToken);
+                        await processor.ProcessRunBatchesAsync(job.OrganisationId, job.PayrollRunId.Value, scope, stoppingToken);
                         break;
                     default:
-                        _logger.LogInformation("No special handler needed for job type {Type}", job.JobType);
-                        break;
+                        throw new NotSupportedException($"Payroll job type '{job.JobType}' has no registered handler.");
                 }
             }
 
@@ -143,6 +160,20 @@ public sealed class Worker : BackgroundService
             try { await heartbeatTask; } catch (OperationCanceledException) { }
 
             _logger.LogError(ex, "Execution failed for job {JobId}", job.JobId);
+            if (_errorLogService != null)
+            {
+                try
+                {
+                    await _errorLogService.CaptureExceptionAsync(ex, ErrorCriticalityLevel.Critical, new ErrorContext
+                    {
+                        ApplicationSource = "HRM.Payroll.Worker",
+                        PageLocation = $"PayrollBackgroundJob:{job.JobType}",
+                        HttpMethod = "BACKGROUND_WORKER",
+                        CustomDataJson = $"{{\"JobId\": {job.JobId}, \"JobType\": \"{job.JobType}\", \"PayrollRunId\": {job.PayrollRunId}, \"OrgId\": {job.OrganisationId}}}"
+                    });
+                }
+                catch { }
+            }
             await queueService.FailJobAsync(job.JobId, _workerInstanceId, job.FencingToken, ex.Message, allowRetry: true);
         }
     }

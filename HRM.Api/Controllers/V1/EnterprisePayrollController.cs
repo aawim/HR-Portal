@@ -6,6 +6,12 @@ namespace HRM.Api.Controllers.V1;
 [Route("api/v1/enterprise-payroll")]
 public sealed class EnterprisePayrollController(global::HRM.Application.Contracts.Pages.IEnterprisePayroll service) : HrmApiController
 {
+    [HttpGet("get-organisations")]
+    public async Task<ActionResult<global::System.Collections.Generic.List<global::HRM.Application.Contracts.Pages.PayrollOrganisationOption>>> GetOrganisations()
+    {
+        return Ok(await service.GetOrganisationOptionsAsync());
+    }
+
     [HttpGet("get-configuration")]
     public async Task<ActionResult<global::HRM.Application.Contracts.Pages.PayrollConfigurationDto>> GetConfiguration()
     {
@@ -95,12 +101,19 @@ public sealed class EnterprisePayrollController(global::HRM.Application.Contract
     [HttpPost("queue-calculation")]
     public async Task<ActionResult<global::HRM.DTOs.ServiceResult>> QueueCalculation([FromBody] EnterprisePayrollQueueCalculationRequest request)
     {
-        return Ok(await service.QueueCalculationAsync(request.runId));
+        return Ok(await service.QueueCalculationAsync(request.runId, request.scope));
     }
 
     public sealed class EnterprisePayrollQueueCalculationRequest
     {
         public global::System.Int32 runId { get; set; }
+        public global::HRM.Application.Features.Payroll.PayrollRunScope? scope { get; set; }
+    }
+
+    [HttpGet("get-run-scope-options")]
+    public async Task<ActionResult<global::HRM.Application.Contracts.Pages.PayrollRunScopeOptions>> GetRunScopeOptions()
+    {
+        return Ok(await service.GetRunScopeOptionsAsync());
     }
 
     [HttpPost("submit-review")]
@@ -217,4 +230,32 @@ public sealed class EnterprisePayrollController(global::HRM.Application.Contract
         return Ok(await service.GetPayslipDetailAsync(payrollEmployeeId));
     }
 
+
+    [HttpGet("export-statutory-report")]
+    public async Task<ActionResult<global::System.String>> ExportStatutoryReport([FromQuery] global::System.Int32 runId, [FromQuery] global::System.String reportType)
+    {
+        return Ok(await service.ExportStatutoryReportAsync(runId, reportType));
+    }
+
+    [HttpPost("generate-ramadan-allowance")]
+    public async Task<ActionResult<global::HRM.DTOs.ServiceResult>> GenerateRamadanAllowance([FromBody] EnterprisePayrollGenerateRamadanAllowanceRequest request)
+    {
+        return Ok(await service.GenerateRamadanAllowanceAsync(request.runId));
+    }
+
+    public sealed class EnterprisePayrollGenerateRamadanAllowanceRequest
+    {
+        public global::System.Int32 runId { get; set; }
+    }
+
+    [HttpPost("add-adjustment")]
+    public async Task<ActionResult<global::HRM.DTOs.ServiceResult>> AddAdjustment([FromBody] EnterprisePayrollAddAdjustmentRequest request)
+    {
+        return Ok(await service.AddAdjustmentAsync(request.input));
+    }
+
+    public sealed class EnterprisePayrollAddAdjustmentRequest
+    {
+        public global::HRM.Application.Contracts.Pages.PayrollAdjustmentInput input { get; set; } = default!;
+    }
 }

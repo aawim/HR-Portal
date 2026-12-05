@@ -141,11 +141,12 @@
                     </div>
                     <div>
                         <label for="assign-task" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Task <span class="text-red-500">*</span></label>
+                        <input type="search" class="@Input mb-1" placeholder="Search open tasks or subtasks…" @bind="taskQuery" @bind:event="oninput" disabled="@(taskProjectId == 0)" />
                         <select id="assign-task" class="@Input" @bind="taskId" @bind:after="OnTaskChanged" disabled="@(taskProjectId == 0)">
                             <option value="0">Select task…</option>
-                            @foreach (var t in projectTasks)
+                            @foreach (var t in FilteredProjectTasks)
                             {
-                                <option value="@t.TaskId">@t.TaskReference · @t.Title</option>
+                                <option value="@t.TaskId">@(t.ParentTaskId.HasValue ? "Subtask · " : "")@t.TaskReference · @t.Title</option>
                             }
                         </select>
                     </div>
@@ -229,13 +230,16 @@
     private bool saving, searching;
     private string? error, designation;
     private int selectedStaffId, taskProjectId, taskId;
-    private string role = "Member", priority = "Medium", remarks = "", projectQuery = "";
+    private string role = "Member", priority = "Medium", remarks = "", projectQuery = "", taskQuery = "";
     private DateTime? startDate, endDate;
     private ProjectLookupDto? selectedProject;
     private List<ProjectLookupDto> projectResults = new();
     private List<StaffProjectAssignmentDto> staffProjects = new();
     private List<TeamProjectTaskDto> projectTasks = new();
     private TeamProjectTaskDto? selectedTask;
+    private IEnumerable<TeamProjectTaskDto> FilteredProjectTasks => projectTasks.Where(t =>
+        string.IsNullOrWhiteSpace(taskQuery) || t.Title.Contains(taskQuery, StringComparison.OrdinalIgnoreCase) ||
+        t.TaskReference.Contains(taskQuery, StringComparison.OrdinalIgnoreCase));
     private CancellationTokenSource? searchCts;
 
     private int EffectiveStaffId => StaffId ?? selectedStaffId;
@@ -248,7 +252,7 @@
 
     private async Task ResetAsync()
     {
-        error = null; saving = false; role = "Member"; priority = "Medium"; remarks = ""; projectQuery = "";
+        error = null; saving = false; role = "Member"; priority = "Medium"; remarks = ""; projectQuery = ""; taskQuery = "";
         startDate = Mode == AssignmentMode.Project ? DateTime.Today : null; endDate = null;
         selectedProject = null; projectResults = new(); staffProjects = new(); projectTasks = new(); selectedTask = null;
         selectedStaffId = 0; taskProjectId = 0; taskId = 0; designation = null;
@@ -280,7 +284,8 @@
 
         if (Mode == AssignmentMode.Task && staffProjects.Count == 0)
         {
-            var assignable = await SafeAsync(() => TeamService.SearchAssignableProjectsAsync("", CancellationToken.None));
+            var assignable = await SafeAsync<List<ProjectLookupDto>>(
+                async () => await TeamService.SearchAssignableProjectsAsync("", CancellationToken.None));
             if (assignable != null)
             {
                 staffProjects = assignable.Select(p => new StaffProjectAssignmentDto
@@ -334,7 +339,7 @@
     private void SelectProject(ProjectLookupDto p) { selectedProject = p; error = null; }
     private async Task ClearProject() { selectedProject = null; await SearchProjectsAsync(projectQuery, CancellationToken.None); }
 
-    private async Task OnTaskProjectChangedAsync() { taskId = 0; selectedTask = null; await LoadProjectTasksAsync(); }
+    private async Task OnTaskProjectChangedAsync() { taskId = 0; selectedTask = null; taskQuery = ""; await LoadProjectTasksAsync(); }
 
     private async Task LoadProjectTasksAsync()
     {

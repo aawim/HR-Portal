@@ -230,6 +230,54 @@ public sealed class PayrollAdjustment
     public int? ApprovedByUserId { get; set; }
     public DateTime? ApprovedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    // Enterprise Salary Revision & Adjustment Engine extensions (backward-compatible defaults)
+    public string? AdjustmentCode { get; set; }
+    public AdjustmentOriginType OriginType { get; set; } = AdjustmentOriginType.ManualAdjustment;
+    public AdjustmentDirection Direction { get; set; } = AdjustmentDirection.Addition;
+    public AdjustmentCalculationMethod CalculationMethod { get; set; } = AdjustmentCalculationMethod.FixedAmount;
+    public SalaryAdjustmentStrategy Strategy { get; set; } = SalaryAdjustmentStrategy.NewSalaryPlusOldDifference;
+    public PayrollAdjustmentStatus Status { get; set; } = PayrollAdjustmentStatus.Approved;
+    public int? OriginalPayrollPeriodId { get; set; }
+    public int? TargetPayrollPeriodId { get; set; }
+    public DateOnly? EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
+    public decimal Rate { get; set; }
+    public decimal Quantity { get; set; } = 1.0m;
+    public decimal OriginalCalculatedAmount { get; set; }
+    public decimal ManualAdjustmentAmount { get; set; }
+    public decimal FinalPayableAmount { get; set; }
+    public bool IsTaxable { get; set; } = true;
+    public bool IsPensionable { get; set; }
+    public bool PolicyOverrideRequested { get; set; }
+    public int? PolicyOverrideApprovedByUserId { get; set; }
+    public int? AdjustmentReasonId { get; set; }
+    public string? ReasonText { get; set; }
+    public string? Remarks { get; set; }
+    public string? SupportingDocumentRef { get; set; }
+    public int? OriginalPayrollLineId { get; set; }
+    public int? OriginalAdjustmentId { get; set; }
+    public int? RemunerationRevisionId { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public AdjustmentRiskLevel RiskLevel { get; set; } = AdjustmentRiskLevel.Low;
+    public string? PolicyVersion { get; set; }
+    public int? DivisionStructureId { get; set; }
+    public int? CreatedByUserId { get; set; }
+    public int? SubmittedByUserId { get; set; }
+    public DateTime? SubmittedAtUtc { get; set; }
+    public int? VerifiedByUserId { get; set; }
+    public DateTime? VerifiedAtUtc { get; set; }
+    public int? RejectedByUserId { get; set; }
+    public DateTime? RejectedAtUtc { get; set; }
+    public string? RejectionReason { get; set; }
+    public int? ReversedByUserId { get; set; }
+    public DateTime? ReversedAtUtc { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public int? OperationLogId { get; set; }
+    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+
+    public ICollection<PayrollAdjustmentDetail> Details { get; set; } = new List<PayrollAdjustmentDetail>();
+    public ICollection<PayrollAdjustmentApproval> Approvals { get; set; } = new List<PayrollAdjustmentApproval>();
 }
 
 public sealed class PaymentBatch

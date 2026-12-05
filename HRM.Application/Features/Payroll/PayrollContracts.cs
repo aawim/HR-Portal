@@ -194,8 +194,26 @@ public sealed record EmployeePayrollInputItem(
     List<InputLeaveDeductionItem> UnpaidLeaves,
     List<InputDeductionAgreementItem> Deductions,
     List<InputAdjustmentItem> Adjustments,
-    List<InputAttendanceDeductionItem>? AttendanceDeductions = null
+    List<InputAttendanceDeductionItem>? AttendanceDeductions = null,
+    bool IsMaldivianCitizen = true,
+    DateOnly? DateOfBirth = null,
+    PayrollStatutoryPolicy? FrozenPolicy = null,
+    PayrollTaxContext? TaxContext = null,
+    bool NationalityVerified = true,
+    IReadOnlyList<string>? ValidationErrors = null,
+    string BankIdentityNumber = "",
+    bool IsIncrementalRun = false,
+    decimal GratuityAmount = 0m,
+    decimal LeaveEncashmentAmount = 0m,
+    decimal FrameworkJobAllowance = 0m,
+    decimal FrameworkStepSalary = 0m
 );
+
+public sealed record PayrollTaxMonth(int Month, decimal TaxableRemuneration, decimal TaxWithheld);
+public sealed record PayrollTaxContext(
+    HRM.Application.Contracts.Pages.PayrollEmployeeTaxProfile? Profile = null,
+    IReadOnlyList<PayrollTaxMonth>? PreviousMonths = null,
+    bool HistoryComplete = false);
 
 public sealed record InputAttendanceDeductionItem(
     long AttendanceAdjustmentId,
@@ -256,5 +274,51 @@ public sealed record InputAdjustmentItem(
     string ComponentCode,
     string Description,
     decimal Amount,
-    bool IsAddition
+    bool IsAddition,
+    bool IsTaxable = true,
+    bool IsPensionable = false,
+    string? SourceDetails = null
 );
+
+public sealed record PayrollStatutoryPolicy(
+    decimal EmployeePensionRate = 0.07m,
+    decimal EmployerPensionRate = 0.07m,
+    bool AllowancesArePensionable = false,
+    IReadOnlyList<string>? PensionablePayComponents = null,
+    bool PensionMaldiviansOnly = true,
+    int PensionMinAge = 16,
+    int PensionMaxAge = 65,
+    decimal NormalOvertimeMultiplier = 1.25m,
+    decimal HolidayOvertimeMultiplier = 1.50m,
+    decimal OvertimeHourlyDivisor = 180m,
+    decimal MinimumWageMonthly = 7000m,
+    decimal MaxDeductionPercentage = 40m,
+    decimal RamadanAllowanceAmount = 3000m,
+    string UnpaidLeaveDivisorMode = "CalendarDays",
+    bool RequireBankAccountForPayment = true,
+    string DefaultCurrencyCode = "MVR",
+    IReadOnlyList<HRM.Application.Contracts.Pages.PayrollTaxBracketDto>? TaxBrackets = null,
+    string EmploymentSector = "CivilService",
+    bool MinimumWageMaldiviansOnly = true,
+    IReadOnlyList<HRM.Application.Contracts.Pages.PayrollEmployeeTaxProfile>? EmployeeTaxProfiles = null,
+    decimal GratuityDaysPerYear = 0m,
+    bool DeductAttendanceAllowanceOnLeave = false,
+    IReadOnlyList<int>? AttendanceAllowancePositionIds = null,
+    IReadOnlyList<string>? AttendanceAllowanceLeaveTypeCodes = null,
+    IReadOnlyList<string>? AttendanceAllowanceTypeNames = null,
+    bool DeductServiceAllowanceOnSickLeave = false,
+    IReadOnlyList<string>? ServiceAllowanceLeaveTypeCodes = null,
+    IReadOnlyList<string>? ServiceAllowanceTypeNames = null
+)
+{
+    public static IReadOnlyList<HRM.Application.Contracts.Pages.PayrollTaxBracketDto> MaldivesDefaultTaxBrackets { get; } =
+    [
+        new(0m, 60000m, 0m),
+        new(60000m, 100000m, 5.5m),
+        new(100000m, 150000m, 8.0m),
+        new(150000m, 200000m, 12.0m),
+        new(200000m, null, 15.0m)
+    ];
+
+    public static PayrollStatutoryPolicy MaldivesDefault { get; } = new(TaxBrackets: MaldivesDefaultTaxBrackets);
+}

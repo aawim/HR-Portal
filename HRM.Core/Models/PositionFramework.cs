@@ -11,8 +11,11 @@ public sealed class PositionMatrix
     public int PositionMatrixId {get;set;}
     public int OrganisationId {get;set;}
     public int? OrganisationStructureId {get;set;}
-    public int JobMatrixId {get;set;}
-    public int JobTitleId {get;set;}
+    public int? JobMatrixId {get;set;}
+    public int? JobTitleId {get;set;}
+    // Legacy and custom matrices are sourced from the shared Positions catalogue,
+    // rather than requiring a synthetic Government Job Matrix.
+    public int? SourcePositionId {get;set;}
     public int? JobMatrixStepId {get;set;}
     public int ApprovedSlots {get;set;}
     public DateTime EffectiveFrom {get;set;}

@@ -9,30 +9,32 @@
 
 <PageTitle>My Payslips</PageTitle>
 
-<section class="mypayslips-page w-full min-w-0 p-2 flex flex-col gap-3">
+<section class="mypayslips-page w-full min-w-0 p-2 space-y-4">
 
-    <!-- Header complying with HRM.UI Design Standard -->
-    <header class="sticky top-0 z-30 m-0 flex w-full min-w-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 py-3.5 shadow-sm rounded-xl">
-        <div>
-            <div class="flex items-center gap-2">
-                <h1 class="text-lg font-bold text-slate-900">My Payslips</h1>
-                <span class="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+    <!-- Compact, Transparent, Borderless Header (UI_DESIGN_STANDARD §3) -->
+    <header class="flex flex-wrap items-center justify-between gap-2 px-1 py-0.5">
+        <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">My Payslips</h1>
+                <span class="inline-flex items-center gap-1 rounded-full bg-teal-50 border border-teal-200/80 px-2 py-0.5 text-[10px] font-semibold text-teal-700">
+                    <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
                     Self Service
                 </span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">
+            <p class="text-xs text-slate-500">
                 View and download itemized monthly salary breakdowns, pension statements, and payment details.
             </p>
         </div>
 
-        <button type="button"
-                class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors"
-                @onclick="LoadPayslipsAsync">
-            <svg class="h-3.5 w-3.5 text-slate-600 @(isLoading ? "animate-spin" : "")" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span>Refresh</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button"
+                    class="app-button app-button-secondary app-button-sm"
+                    disabled="@isLoading"
+                    @onclick="LoadPayslipsAsync">
+                <AppIcon Name="arrow-clockwise" Class="@(isLoading ? "animate-spin" : "")" />
+                <span>Refresh</span>
+            </button>
+        </div>
     </header>
 
     @if (isLoading)
@@ -99,6 +101,7 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
         <div class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <!-- Payslip Top Header -->
+            <HRM.Components.Shared.DocumentSloganBanner DocumentType="@HRM.Services.Contracts.SloganServiceContracts.DocumentTypes.SalarySlip" Position="Header" />
             <div class="flex items-start justify-between border-b border-slate-200 pb-4">
                 <div>
                     <h2 class="text-base font-black text-slate-900 uppercase tracking-wide">@selectedPayslip.OrganisationName</h2>
@@ -132,10 +135,10 @@
                 </div>
             </div>
 
-            <!-- Earnings Table -->
+            <!-- Earnings Table (Regular Payments & Positive Adjustments Displayed Separately) -->
             <div>
                 <div class="text-xs font-bold text-slate-900 mb-1 flex items-center justify-between">
-                    <span>Earnings</span>
+                    <span>Payments &amp; Adjustments</span>
                     <span class="text-emerald-700">Gross: @selectedPayslip.GrossEarnings.ToString("N2") MVR</span>
                 </div>
                 <div class="rounded-lg border border-slate-200 overflow-hidden">
@@ -147,22 +150,44 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach (var e in selectedPayslip.Earnings)
+                            @foreach (var e in selectedPayslip.Earnings.Where(x => !IsAdjustmentLine(x)))
                             {
                                 <tr>
                                     <td class="p-2 text-slate-800">@e.ComponentName</td>
                                     <td class="p-2 text-right font-semibold text-emerald-700">@e.CalculatedAmount.ToString("N2")</td>
                                 </tr>
                             }
+                            @{
+                                var positiveAdjustments = selectedPayslip.Earnings.Where(IsAdjustmentLine).ToList();
+                            }
+                            @if (positiveAdjustments.Count > 0)
+                            {
+                                <tr class="bg-emerald-50/50">
+                                    <td colspan="2" class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-800">Salary &amp; Allowance Adjustments</td>
+                                </tr>
+                                @foreach (var adj in positiveAdjustments)
+                                {
+                                    <tr>
+                                        <td class="p-2 text-slate-800">
+                                            <div class="font-medium">@adj.ComponentName</div>
+                                            @if (!string.IsNullOrWhiteSpace(adj.SourceReference))
+                                            {
+                                                <div class="text-[11px] text-slate-500">@adj.SourceReference</div>
+                                            }
+                                        </td>
+                                        <td class="p-2 text-right font-semibold text-emerald-700">+@adj.CalculatedAmount.ToString("N2")</td>
+                                    </tr>
+                                }
+                            }
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Deductions Table -->
+            <!-- Deductions Table (Statutory Deductions & Adjustment Recoveries Displayed Separately) -->
             <div>
                 <div class="text-xs font-bold text-slate-900 mb-1 flex items-center justify-between">
-                    <span>Deductions</span>
+                    <span>Deductions &amp; Recoveries</span>
                     <span class="text-amber-700">Total Deductions: @selectedPayslip.TotalDeductions.ToString("N2") MVR</span>
                 </div>
                 <div class="rounded-lg border border-slate-200 overflow-hidden">
@@ -174,23 +199,58 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @foreach (var d in selectedPayslip.Deductions)
+                            @foreach (var d in selectedPayslip.Deductions.Where(x => !IsAdjustmentLine(x)))
                             {
                                 <tr>
-                                    <td class="p-2 text-slate-800">@d.ComponentName</td>
+                                    <td class="p-2 text-slate-800">@d.ComponentName
+                                        @if (d.ComponentCode is "TAX_WHT" or "PEN_EMP")
+                                        {
+                                            <div class="text-[11px] text-slate-500">@d.SourceReference</div>
+                                        }
+                                    </td>
                                     <td class="p-2 text-right font-semibold text-amber-700">@d.CalculatedAmount.ToString("N2")</td>
                                 </tr>
+                            }
+                            @{
+                                var recoveryAdjustments = selectedPayslip.Deductions.Where(IsAdjustmentLine).ToList();
+                            }
+                            @if (recoveryAdjustments.Count > 0)
+                            {
+                                <tr class="bg-rose-50/50">
+                                    <td colspan="2" class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-800">Adjustment Recoveries &amp; Reversals</td>
+                                </tr>
+                                @foreach (var rec in recoveryAdjustments)
+                                {
+                                    <tr>
+                                        <td class="p-2 text-slate-800">
+                                            <div class="font-medium">@rec.ComponentName</div>
+                                            @if (!string.IsNullOrWhiteSpace(rec.SourceReference))
+                                            {
+                                                <div class="text-[11px] text-slate-500">@rec.SourceReference</div>
+                                            }
+                                        </td>
+                                        <td class="p-2 text-right font-semibold text-rose-700">-@rec.CalculatedAmount.ToString("N2")</td>
+                                    </tr>
+                                }
                             }
                         </tbody>
                     </table>
                 </div>
             </div>
 
+            <div class="rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-700">
+                <h3 class="font-semibold">Employer contributions</h3>
+                @foreach (var item in selectedPayslip.EmployerItems)
+                {
+                    <div class="flex justify-between gap-3 py-1"><span>@item.ComponentName</span><span>@item.CalculatedAmount.ToString("N2") MVR</span></div>
+                }
+                <p class="text-slate-500">Employer contributions are additional to your net salary.</p>
+            </div>
             <!-- Net Salary Summary Box -->
             <div class="rounded-xl bg-blue-50 border border-blue-200 p-4 flex items-center justify-between">
                 <div>
                     <div class="text-xs font-bold text-blue-900 uppercase tracking-wide">Net Salary Payable</div>
-                    <div class="text-[11px] text-blue-700">Transferred via bank instruction · Ref: @selectedPayslip.PaymentReference</div>
+                    <div class="text-[11px] text-blue-700">Payment reference: @selectedPayslip.PaymentReference. This payslip does not confirm bank settlement.</div>
                 </div>
                 <div class="text-xl font-black text-blue-800">
                     @selectedPayslip.NetSalary.ToString("N2") <span class="text-xs font-semibold">MVR</span>
@@ -198,6 +258,7 @@
             </div>
 
             <!-- Footer Action -->
+            <HRM.Components.Shared.DocumentSloganBanner DocumentType="@HRM.Services.Contracts.SloganServiceContracts.DocumentTypes.SalarySlip" Position="Footer" />
             <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <button type="button" class="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" @onclick="() => selectedPayslip = null">
                     Close
@@ -233,6 +294,14 @@
             isLoading = false;
         }
     }
+
+    private static bool IsAdjustmentLine(PayrollLineItemRow line) =>
+        line.ComponentType is (int)SalaryComponentType.SalaryAdjustment
+            or (int)SalaryComponentType.AllowanceAdjustment
+            or (int)SalaryComponentType.PensionAdjustment
+            or (int)SalaryComponentType.TaxAdjustment
+            or (int)SalaryComponentType.RecoveryDeduction
+        || (line.SourceReference?.StartsWith("AdjId:", StringComparison.OrdinalIgnoreCase) ?? false);
 
     private static string GetMonthName(int month) => month switch
     {

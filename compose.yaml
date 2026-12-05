@@ -1,0 +1,88 @@
+name: hrm-development
+
+x-api-environment: &api-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  ASPNETCORE_URLS: https://+:8443;http://+:8080
+  ASPNETCORE_Kestrel__Certificates__Default__Path: /https/hrm-dev.pfx
+  ASPNETCORE_Kestrel__Certificates__Default__Password: ${HTTPS_CERT_PASSWORD:?Set HTTPS_CERT_PASSWORD in .env}
+  Application__PublicOrigin: https://localhost:8444/
+  AllowedHosts: localhost
+  Database__RunStartupSchemaBootstrap: "true"
+  DataProtection__KeysPath: /keys
+  ConnectionStrings__DefaultConnection: Server=sql,1433;Database=${HRM_DATABASE:-HrmTe};User ID=sa;Password=${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+  ConnectionStrings__AuditConnection: Server=sql,1433;Database=${HRM_DATABASE:-HrmTe};User ID=sa;Password=${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+  ConnectionStrings__ErrorLogsConnection: Server=sql,1433;Database=HrmErrorLogs;User ID=sa;Password=${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+  ConnectionStrings__AuditLogsConnection: Server=sql,1433;Database=HRMAuditLogs;User ID=sa;Password=${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+  ConnectionStrings__ActivityLogsConnection: Server=sql,1433;Database=HRMActivityLogs;User ID=sa;Password=${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env}
+    ports:
+      - "14333:1433"
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  migrations:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+      target: migrations
+    environment: *api-environment
+    command: ["dotnet", "ef", "database", "update", "--context", "HrmTeContext", "--project", "HRM.Api/HRM.Api.csproj", "--startup-project", "HRM.Api/HRM.Api.csproj"]
+    depends_on:
+      sql:
+        condition: service_healthy
+    restart: "no"
+    volumes:
+      - ./docker/certs:/https:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    environment: *api-environment
+    ports:
+      - "8444:8443"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    volumes:
+      - ./docker/certs:/https:ro
+      - api-keys:/keys
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ui
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: https://+:8443;http://+:8080
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/hrm-dev.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${HTTPS_CERT_PASSWORD:?Set HTTPS_CERT_PASSWORD in .env}
+      Application__PublicOrigin: https://localhost:8443/
+      Backend__Origin: https://api:8443/
+      AllowedHosts: localhost
+      DataProtection__KeysPath: /keys
+    ports:
+      - "8443:8443"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./docker/certs:/https:ro
+      - ui-keys:/keys
+
+volumes:
+  sql-data:
+  api-keys:
+  ui-keys:
