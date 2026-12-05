@@ -1,8 +1,11 @@
 using System.Text.Json;
+using HRM.Application.Interfaces.EmploymentPolicies;
+using HRM.Application.Interfaces.MultiIndustry;
 using HRM.Core.DTOs.EmploymentPolicies;
 using HRM.Core.DTOs.MultiIndustry;
 using HRM.Core.DTOs.SaaS;
 using HRM.Integrations.Contracts;
+using HRM.Integrations.Infrastructure;
 using HRM.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +13,9 @@ using Microsoft.EntityFrameworkCore;
 namespace HRM.Api.Services.Persistence;
 
 /// <summary>
-/// Parameterized SQL Server write-through persistence for the additive SAAS_, INT_, EP_, and MI_ tables.
-/// Keeps HrmTeContext core mappings untouched while ensuring durable SQL persistence across restarts.
+/// Parameterized SQL Server read/write persistence and startup hydration for the additive
+/// SAAS_, INT_, EP_, and MI_ tables. Keeps HrmTeContext core mappings untouched while ensuring
+/// durable SQL persistence across HRM.Api restarts.
 /// </summary>
 public sealed class EnterprisePlatformSqlStore
 {
@@ -24,6 +28,131 @@ public sealed class EnterprisePlatformSqlStore
     {
         _dbFactory = dbFactory;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Hydrates persisted organisation industry profiles, employment policies, and salary bands
+    /// from SQL Server on API startup so state survives restarts.
+    /// </summary>
+    public async Task HydrateOnStartupAsync(
+        IIndustryProfileService industryProfiles,
+        IEmploymentPolicyService policyService,
+        ICommercialEmploymentService commercialService,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            if (!db.Database.IsSqlServer()) return;
+            await using var conn = (SqlConnection)db.Database.GetDbConnection();
+            await conn.OpenAsync(ct);
+
+            // 1. Hydrate MI_OrganisationIndustryProfiles
+            if (await TableExistsAsync(conn, "MI_OrganisationIndustryProfiles", ct))
+            {
+                await using var cmd = new SqlCommand(
+                    "SELECT OrganisationID, PrimaryProfileCode, OwnershipType, LegalEntityType, OperationalActivity, OrganisationSize, JurisdictionCode, ComplexityLevel, EnabledCapabilitiesJson, SimplifiedNavigationEnabled FROM dbo.MI_OrganisationIndustryProfiles",
+                    conn);
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    var orgId = reader.GetInt32(0);
+                    var capsJson = reader.IsDBNull(8) ? "[]" : reader.GetString(8);
+                    var caps = JsonSerializer.Deserialize<List<string>>(capsJson) ?? [];
+                    industryProfiles.AssignProfile(orgId, new OrganisationIndustryProfileDto
+                    {
+                        OrganisationId = orgId,
+                        PrimaryProfileCode = reader.GetString(1),
+                        OwnershipType = reader.GetString(2),
+                        LegalEntityType = reader.GetString(3),
+                        OperationalActivity = reader.GetString(4),
+                        OrganisationSize = reader.GetString(5),
+                        JurisdictionCode = reader.GetString(6),
+                        ComplexityLevel = (ConfigurationComplexityLevel)reader.GetInt32(7),
+                        EnabledCapabilities = new HashSet<string>(caps, StringComparer.OrdinalIgnoreCase),
+                        SimplifiedNavigationEnabled = reader.GetBoolean(9)
+                    }, preserveExistingCapabilities: false);
+                }
+            }
+
+            // 2. Hydrate EP_CorporateSalaryBands
+            if (await TableExistsAsync(conn, "EP_CorporateSalaryBands", ct))
+            {
+                await using var cmd = new SqlCommand(
+                    "SELECT OrganisationID, GradeCode, GradeName, JobFamily, GradeCategory, ProgressionMode, MinimumSalary, MidpointSalary, MaximumSalary, CurrencyCode, BonusEligible, OvertimeEligible, IncrementEligible, EffectiveFrom, EffectiveTo, IsApproved FROM dbo.EP_CorporateSalaryBands",
+                    conn);
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    commercialService.SaveSalaryBand(reader.GetInt32(0), new CorporateSalaryBandDto
+                    {
+                        GradeCode = reader.GetString(1),
+                        GradeName = reader.GetString(2),
+                        JobFamily = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                        GradeCategory = reader.GetString(4),
+                        ProgressionMode = (SalaryProgressionMode)reader.GetInt32(5),
+                        MinimumSalary = reader.GetDecimal(6),
+                        MidpointSalary = reader.GetDecimal(7),
+                        MaximumSalary = reader.GetDecimal(8),
+                        CurrencyCode = reader.GetString(9),
+                        BonusEligible = reader.GetBoolean(10),
+                        OvertimeEligible = reader.GetBoolean(11),
+                        IncrementEligible = reader.GetBoolean(12),
+                        EffectiveFrom = reader.GetDateTime(13),
+                        EffectiveTo = reader.IsDBNull(14) ? null : reader.GetDateTime(14),
+                        IsApproved = reader.GetBoolean(15)
+                    });
+                }
+            }
+
+            // 3. Hydrate EP_EmploymentPolicies
+            if (await TableExistsAsync(conn, "EP_EmploymentPolicies", ct))
+            {
+                await using var cmd = new SqlCommand(
+                    "SELECT OrganisationID, LegalEntityID, PolicyCode, PolicyName, PolicyType, ScopeLevel, TargetRegime, JurisdictionCode, VersionNumber, Status, EffectiveFrom, EffectiveTo, ParametersJson FROM dbo.EP_EmploymentPolicies",
+                    conn);
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    var orgId = reader.GetInt32(0);
+                    var paramsJson = reader.IsDBNull(12) ? "{}" : reader.GetString(12);
+                    var parameters = JsonSerializer.Deserialize<Dictionary<string, string>>(paramsJson) ?? new(StringComparer.OrdinalIgnoreCase);
+                    var status = (PolicyStatus)reader.GetInt32(9);
+
+                    var draft = await policyService.CreateOrUpdateDraftAsync(orgId, new EmploymentPolicyDto
+                    {
+                        LegalEntityId = reader.IsDBNull(1) ? null : reader.GetInt32(1),
+                        PolicyCode = reader.GetString(2),
+                        PolicyName = reader.GetString(3),
+                        PolicyType = (EmploymentPolicyType)reader.GetInt32(4),
+                        ScopeLevel = (PolicyScopeLevel)reader.GetInt32(5),
+                        TargetRegime = reader.IsDBNull(6) ? null : (EmploymentRegimeType)reader.GetInt32(6),
+                        JurisdictionCode = reader.GetString(7),
+                        VersionNumber = reader.GetInt32(8),
+                        EffectiveFrom = reader.GetDateTime(10),
+                        EffectiveTo = reader.IsDBNull(11) ? null : reader.GetDateTime(11),
+                        Parameters = parameters
+                    }, actorUserId: 0, ct);
+
+                    if (status == PolicyStatus.Active)
+                    {
+                        try { await policyService.ActivatePolicyAsync(orgId, draft.PolicyId, actorUserId: 0, ct); }
+                        catch { /* Leave as draft if statutory constraints changed. */ }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Startup hydration for enterprise platform tables skipped.");
+        }
+    }
+
+    private static async Task<bool> TableExistsAsync(SqlConnection conn, string tableName, CancellationToken ct)
+    {
+        await using var cmd = new SqlCommand("SELECT CASE WHEN OBJECT_ID(@Table, 'U') IS NOT NULL THEN 1 ELSE 0 END", conn);
+        cmd.Parameters.AddWithValue("@Table", $"dbo.{tableName}");
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
     }
 
     public async Task TryPersistInvoiceAsync(InvoiceDto inv, CancellationToken ct = default)
@@ -63,6 +192,46 @@ END";
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "SQL write-through skipped for invoice {InvoiceNumber}.", inv.InvoiceNumber);
+        }
+    }
+
+    public async Task TryPersistSalaryBandAsync(CorporateSalaryBandDto band, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(ct);
+            if (!db.Database.IsSqlServer()) return;
+            await using var conn = (SqlConnection)db.Database.GetDbConnection();
+            await conn.OpenAsync(ct);
+
+            const string sql = @"
+INSERT INTO dbo.EP_CorporateSalaryBands
+    (OrganisationID, GradeCode, GradeName, JobFamily, GradeCategory, ProgressionMode, MinimumSalary, MidpointSalary, MaximumSalary, CurrencyCode, BonusEligible, OvertimeEligible, IncrementEligible, EffectiveFrom, EffectiveTo, IsApproved)
+VALUES
+    (@OrganisationID, @GradeCode, @GradeName, @JobFamily, @GradeCategory, @ProgressionMode, @MinimumSalary, @MidpointSalary, @MaximumSalary, @CurrencyCode, @BonusEligible, @OvertimeEligible, @IncrementEligible, @EffectiveFrom, @EffectiveTo, @IsApproved);";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@OrganisationID", band.OrganisationId);
+            cmd.Parameters.AddWithValue("@GradeCode", band.GradeCode);
+            cmd.Parameters.AddWithValue("@GradeName", band.GradeName);
+            cmd.Parameters.AddWithValue("@JobFamily", (object?)band.JobFamily ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GradeCategory", band.GradeCategory);
+            cmd.Parameters.AddWithValue("@ProgressionMode", (int)band.ProgressionMode);
+            cmd.Parameters.AddWithValue("@MinimumSalary", band.MinimumSalary);
+            cmd.Parameters.AddWithValue("@MidpointSalary", band.MidpointSalary);
+            cmd.Parameters.AddWithValue("@MaximumSalary", band.MaximumSalary);
+            cmd.Parameters.AddWithValue("@CurrencyCode", band.CurrencyCode);
+            cmd.Parameters.AddWithValue("@BonusEligible", band.BonusEligible);
+            cmd.Parameters.AddWithValue("@OvertimeEligible", band.OvertimeEligible);
+            cmd.Parameters.AddWithValue("@IncrementEligible", band.IncrementEligible);
+            cmd.Parameters.AddWithValue("@EffectiveFrom", band.EffectiveFrom.Date);
+            cmd.Parameters.AddWithValue("@EffectiveTo", (object?)band.EffectiveTo?.Date ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@IsApproved", band.IsApproved);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SQL write-through skipped for SalaryBand {GradeCode}.", band.GradeCode);
         }
     }
 

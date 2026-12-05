@@ -128,11 +128,13 @@ public sealed class EmploymentPoliciesController : ControllerBase
     }
 
     [HttpPost("salary-bands")]
-    public async Task<ActionResult<CorporateSalaryBandDto>> SaveSalaryBand([FromBody] CorporateSalaryBandDto band)
+    public async Task<ActionResult<CorporateSalaryBandDto>> SaveSalaryBand([FromBody] CorporateSalaryBandDto band, CancellationToken ct)
     {
         var (orgId, _, isAdmin) = await RequireOrgContextAsync();
         if (orgId <= 0 || !isAdmin) return Forbid();
-        return Ok(_commercialService.SaveSalaryBand(orgId, band));
+        var saved = _commercialService.SaveSalaryBand(orgId, band);
+        await _sqlStore.TryPersistSalaryBandAsync(saved, ct);
+        return Ok(saved);
     }
 
     [HttpGet("contracts")]

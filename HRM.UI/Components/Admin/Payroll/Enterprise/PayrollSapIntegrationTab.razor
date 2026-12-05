@@ -1,22 +1,36 @@
 @using HRM.Components.Shared
 @using HRM.Core.DTOs.MultiIndustry
-@using HRM.Application.Interfaces.MultiIndustry
 @using HRM.Integrations.Contracts
-@using HRM.Integrations.Infrastructure
+@using HRM.UI.Services
 
-@inject IntegrationHubService IntegrationHub
-@inject ICompensationInputLedgerService InputLedger
+@inject EnterprisePlatformApiClient Api
 
 <section class="w-full min-w-0 space-y-3">
+    @if (!string.IsNullOrWhiteSpace(_feedback))
+    {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs text-emerald-800 dark:text-emerald-200">@_feedback</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 p-2.5 text-xs text-rose-800 dark:text-rose-200">@_error</div>
+    }
+
     <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">SAP / ERP Financial Posting &amp; Multi-Industry Input Ledger</h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                    Organisations without SAP remain unaffected. Approved inputs from Service Charge, Academic Workloads, Tourism Trips, and Sales Commissions are consumed idempotently.
+                    Connected to <code>HRM.Api</code>. Approved inputs from Service Charge, Academic Workloads, Tourism Trips, and Sales Commissions are consumed idempotently.
                 </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                @if (PayrollRunId.HasValue && _pendingInputs.Count > 0)
+                {
+                    <button type="button" class="app-button app-button-success app-button-sm" @onclick="ConsumePendingInputsAsync">
+                        <AppIcon Name="check_circle" Class="text-xs" />
+                        <span>Consume @_pendingInputs.Count Inputs into Run #@PayrollRunId</span>
+                    </button>
+                }
                 <a href="/admin/integrations/payroll" class="app-button app-button-primary app-button-sm">
                     <AppIcon Name="Plug" Class="text-xs" />
                     <span>Open SAP Posting Hub</span>
@@ -31,7 +45,7 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <MetricCard Label="Selected Payroll Run" Value="@(PayrollRunId.HasValue ? $"#{PayrollRunId}" : "None")" Hint="Finalised runs only" Icon="Wallet" Tone="blue" />
             <MetricCard Label="SAP Connections" Value="@_connections.Count.ToString()" Hint="Organisation-scoped" Icon="Plug" Tone="teal" />
-            <MetricCard Label="Prepared SAP Batches" Value="@_batches.Count.ToString()" Hint="Balanced Debit = Credit" Icon="FileChartColumn" Tone="emerald" />
+            <MetricCard Label="Posted SAP Batches" Value="@(_health?.PostedPayrollBatches.ToString() ?? "0")" Hint="Balanced Debit = Credit" Icon="FileChartColumn" Tone="emerald" />
             <MetricCard Label="Unconsumed Inputs" Value="@_pendingInputs.Count.ToString()" Hint="Service charge / sessions / commissions" Icon="ListChecks" Tone="amber" />
         </div>
 
@@ -77,14 +91,38 @@
     [Parameter] public int? PayrollRunId { get; set; }
 
     private IReadOnlyList<IntegrationConnectionDto> _connections = [];
-    private IReadOnlyList<PayrollIntegrationBatchDto> _batches = [];
+    private IntegrationHealthSummaryDto? _health;
     private IReadOnlyList<ApprovedPayrollInputDto> _pendingInputs = [];
+    private string? _feedback;
+    private string? _error;
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnParametersSetAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
     {
-        var orgId = OrganisationId > 0 ? OrganisationId : 1;
-        _connections = IntegrationHub.ListConnections(orgId);
-        _batches = await IntegrationHub.ListBatchesAsync(orgId);
-        _pendingInputs = InputLedger.ListInputs(orgId, unconsumedOnly: true);
+        _error = null;
+        try
+        {
+            _connections = await Api.GetIntegrationConnectionsAsync();
+            _health = await Api.GetIntegrationHealthAsync();
+            _pendingInputs = await Api.GetApprovedPayrollInputsAsync(unconsumedOnly: true);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Unable to load integration/input ledger from HRM.Api: {ex.Message}";
+        }
+    }
+
+    private async Task ConsumePendingInputsAsync()
+    {
+        if (!PayrollRunId.HasValue) return;
+        _error = null;
+        try
+        {
+            var consumed = await Api.ConsumePayrollInputsAsync(PayrollRunId.Value);
+            _feedback = $"Consumed {consumed.Count} approved input(s) idempotently into Payroll Run #{PayrollRunId.Value}.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
     }
 }

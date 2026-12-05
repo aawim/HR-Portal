@@ -12,6 +12,7 @@
 @inject HRM.Services.Contracts.HelpdeskServiceContracts.IOperations Helpdesk
 @inject HRM.UI.Services.HelpdeskAvailabilityNotifier HelpdeskNotifier
 @inject HRM.Application.Interfaces.SaaS.IBrandingService BrandingService
+@inject HRM.UI.Services.EnterprisePlatformApiClient EnterpriseApi
 
 
 
@@ -168,10 +169,16 @@
                                     {
                                         <NavItem Compact="collapsed" Href="/admin/payroll/payroll" Icon="payments" Text="Payroll" />
                                         <NavItem Compact="collapsed" Href="/admin/payroll/finance" Icon="currency-dollar" Text="Allowances & Deductions" />
-                                        <NavItem Compact="collapsed" Href="/admin/integrations" Icon="Plug" Text="Enterprise Integrations" />
-                                        <NavItem Compact="collapsed" Href="/admin/organisation/employment-policies" Icon="ShieldCheck" Text="Employment Policies" />
+                                        @if (!simplifiedSmeMode && IsErpIntegrationsVisible)
+                                        {
+                                            <NavItem Compact="collapsed" Href="/admin/integrations" Icon="Plug" Text="Enterprise Integrations" />
+                                        }
+                                        @if (!simplifiedSmeMode)
+                                        {
+                                            <NavItem Compact="collapsed" Href="/admin/organisation/employment-policies" Icon="ShieldCheck" Text="Employment Policies" />
+                                            <NavItem Compact="collapsed" Href="/admin/compensation/incentives" Icon="Target" Text="Incentives &amp; Bonuses" />
+                                        }
                                         <NavItem Compact="collapsed" Href="/admin/organisation/industry-workspace" Icon="PanelsTopLeft" Text="Industry Workspace" />
-                                        <NavItem Compact="collapsed" Href="/admin/compensation/incentives" Icon="Target" Text="Incentives &amp; Bonuses" />
                                         <NavItem Compact="collapsed" Href="/admin/settings/subscription" Icon="CreditCard" Text="Subscription &amp; Billing" />
                                     }
                                     @if (canViewBudget)
@@ -354,6 +361,14 @@
     private bool canViewSettings;
     private bool helpdeskAvailable;
     private bool canAccessSupportCenter;
+    private bool simplifiedSmeMode;
+    private HashSet<string> enabledCapabilities = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsErpIntegrationsVisible =>
+        enabledCapabilities.Count == 0
+        || enabledCapabilities.Contains("integrations.sap")
+        || enabledCapabilities.Contains("integrations.erp")
+        || enabledCapabilities.Contains("integrations.banking");
 
     private async Task<bool> HasAnyPermissionAsync(params string[] permissions)
     {
@@ -388,6 +403,8 @@
         canViewSettings = false;
         helpdeskAvailable = false;
         canAccessSupportCenter = false;
+        simplifiedSmeMode = false;
+        enabledCapabilities.Clear();
     }
 
     private (bool HasAccess, bool CanAdmin, bool CanDev, bool CanSuper, string Portal)? loadedPermissionScope;
@@ -474,6 +491,29 @@
                 catch { nextPendingRecruitmentCount = 0; }
             }
 
+            var nextSimplifiedSmeMode = false;
+            var nextEnabledCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (IsAdminPortal)
+            {
+                try
+                {
+                    var profile = await EnterpriseApi.GetCurrentIndustryProfileAsync();
+                    if (profile is not null)
+                    {
+                        nextSimplifiedSmeMode = profile.SimplifiedNavigationEnabled;
+                        if (profile.EnabledCapabilities is not null)
+                        {
+                            foreach (var cap in profile.EnabledCapabilities)
+                                nextEnabledCapabilities.Add(cap);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Fallback gracefully when API is unreachable during initial render.
+                }
+            }
+
             // Assign atomically after all awaits complete to prevent intermediate blank-menu flashes.
             canManageLeadership = nextManageLeadership;
             canViewRequests = nextRequests;
@@ -497,6 +537,8 @@
             isDeveloper = nextIsDeveloper;
             helpdeskAvailable = nextHelpdeskAvailable;
             canAccessSupportCenter = nextCanAccessSupportCenter;
+            simplifiedSmeMode = nextSimplifiedSmeMode;
+            enabledCapabilities = nextEnabledCapabilities;
             loadedPermissionScope = scope;
         }
         catch

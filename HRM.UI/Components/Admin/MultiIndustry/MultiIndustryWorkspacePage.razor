@@ -3,35 +3,28 @@
 @attribute [Authorize]
 @using HRM.Components.Shared
 @using HRM.Core.DTOs.MultiIndustry
-@using HRM.Application.Interfaces.MultiIndustry
-@using HRM.Services.Interfaces
+@using HRM.UI.Services
 @rendermode InteractiveServer
 
-@inject IIndustryProfileService ProfileService
-@inject ICompensationInputLedgerService LedgerService
-@inject IExpatriateWorkforceService ExpatriateService
-@inject IHospitalityWorkforceService HospitalityService
-@inject IAcademicWorkforceService AcademicService
-@inject INgoAndRetailWorkforceService NgoRetailService
-@inject IUserAccessService UserAccess
+@inject EnterprisePlatformApiClient Api
 @inject NavigationManager Navigation
 
 <PageTitle>Universal Multi-Industry Workspace - PeopleAxis</PageTitle>
 
 <div class="mx-auto max-w-full p-2 flex flex-col gap-3">
     <PeopleAxisPageHeader Title="Universal Multi-Industry HCM Configuration"
-                          Subtitle="One employee master, one attendance engine, one payroll engine, one policy layer — dynamically tailored to your organisation's industry profile."
+                          Subtitle="One employee master, one attendance engine, one payroll engine, one policy layer — persisted through HRM.Api and tailored to your industry."
                           Icon="PanelsTopLeft"
                           BadgeText="@_currentProfile.PrimaryProfileCode"
                           BadgeTone="teal">
         <Actions>
-            <a href="/admin/organisation/employment-policies" class="app-button app-button-secondary app-button-sm">
+            <button type="button" class="app-button app-button-secondary app-button-sm" @onclick="ReloadAsync">
+                <AppIcon Name="refresh" Class="text-xs" />
+                <span>Refresh</span>
+            </button>
+            <a href="/admin/organisation/employment-policies" class="app-button app-button-neutral app-button-sm">
                 <AppIcon Name="ShieldCheck" Class="text-xs" />
                 <span>Employment Policies</span>
-            </a>
-            <a href="/admin/integrations" class="app-button app-button-neutral app-button-sm">
-                <AppIcon Name="Plug" Class="text-xs" />
-                <span>Integration Hub</span>
             </a>
         </Actions>
     </PeopleAxisPageHeader>
@@ -45,61 +38,183 @@
         <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 p-2.5 text-xs text-rose-800 dark:text-rose-200">@_error</div>
     }
 
-    <!-- Interactive Industry Workspace Preview & Selector -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <!-- Profile Selector -->
-        <section class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Organisation Industry Profile (19 Profiles)</h2>
-                    <p class="text-xs text-slate-500">Selecting a profile configures recommended modules without creating duplicate HR engines.</p>
-                </div>
-                <span class="rounded-full bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 text-[10px] font-semibold">
-                    @_currentProfile.EnabledCapabilities.Count capabilities active
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-1">
-                @foreach (var item in _catalog)
-                {
-                    var selected = _currentProfile.PrimaryProfileCode.Equals(item.ProfileCode, StringComparison.OrdinalIgnoreCase);
-                    <button type="button"
-                            @onclick="() => SelectIndustryProfile(item)"
-                            class="text-left rounded-xl border p-2.5 text-xs transition @(selected ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-blue-600" : "border-slate-200 dark:border-slate-700 hover:border-slate-300")">
-                        <p class="font-bold text-slate-900 dark:text-slate-100 truncate">@item.ProfileName</p>
-                        <p class="text-[10px] font-mono text-slate-500">@item.ProfileCode</p>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">@item.Description</p>
-                    </button>
-                }
-            </div>
-        </section>
-
-        <!-- Dynamic Navigation & Capability Preview -->
-        <aside class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-900 text-slate-100 p-4 space-y-3 text-xs">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">Live Workspace Preview</p>
-                    <h2 class="text-sm font-bold text-white">@_selectedDescriptor?.ProfileName</h2>
-                </div>
-                @if (_currentProfile.SimplifiedNavigationEnabled)
-                {
-                    <span class="rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-semibold">Simplified SME Mode</span>
-                }
-            </div>
-            <p class="text-[11px] text-slate-300">@_selectedDescriptor?.Description</p>
-            <div class="space-y-1.5 pt-2 border-t border-slate-700">
-                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Enabled Capabilities</p>
-                <div class="flex flex-wrap gap-1.5">
-                    @foreach (var cap in _currentProfile.EnabledCapabilities.OrderBy(x => x))
-                    {
-                        <span class="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono text-[10px] text-blue-200">@cap</span>
-                    }
-                </div>
-            </div>
-        </aside>
+    <!-- Sub-Navigation Tabs -->
+    <div class="w-full overflow-x-auto border-b border-slate-200 dark:border-slate-700">
+        <nav class="flex items-center gap-1 min-w-max pb-1.5">
+            @foreach (var t in Tabs)
+            {
+                var active = _activeTab.Equals(t.Key, StringComparison.OrdinalIgnoreCase);
+                <button type="button" @onclick="() => SelectTab(t.Key)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-semibold transition @(active ? "bg-teal-600 text-white shadow-xs" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800")">
+                    @t.Label
+                </button>
+            }
+        </nav>
     </div>
 
-    <!-- Approved Cross-Module Payroll Input Ledger & Industry Summary -->
+    @if (_activeTab == "profiles")
+    {
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <section class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Organisation Industry Profile (@_catalog.Count Profiles)</h2>
+                        <p class="text-xs text-slate-500">Persisted via HRM.Api into <code>MI_OrganisationIndustryProfiles</code>.</p>
+                    </div>
+                    <span class="rounded-full bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 text-[10px] font-semibold">
+                        @_currentProfile.EnabledCapabilities.Count capabilities active
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-80 overflow-y-auto pr-1">
+                    @foreach (var item in _catalog)
+                    {
+                        var selected = _currentProfile.PrimaryProfileCode.Equals(item.ProfileCode, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                @onclick="() => SelectIndustryProfileAsync(item)"
+                                class="text-left rounded-xl border p-2.5 text-xs transition @(selected ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-blue-600" : "border-slate-200 dark:border-slate-700 hover:border-slate-300")">
+                            <p class="font-bold text-slate-900 dark:text-slate-100 truncate">@item.ProfileName</p>
+                            <p class="text-[10px] font-mono text-slate-500">@item.ProfileCode</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">@item.Description</p>
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <aside class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-900 text-slate-100 p-4 space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-wider text-blue-300 font-semibold">Live Workspace Preview</p>
+                        <h2 class="text-sm font-bold text-white">@_selectedDescriptor?.ProfileName</h2>
+                    </div>
+                    @if (_currentProfile.SimplifiedNavigationEnabled)
+                    {
+                        <span class="rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-semibold">Simplified SME Mode</span>
+                    }
+                </div>
+                <p class="text-[11px] text-slate-300">@_selectedDescriptor?.Description</p>
+                <div class="space-y-1.5 pt-2 border-t border-slate-700">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Enabled Capabilities</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach (var cap in _currentProfile.EnabledCapabilities.OrderBy(x => x))
+                        {
+                            <span class="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono text-[10px] text-blue-200">@cap</span>
+                        }
+                    </div>
+                </div>
+            </aside>
+        </div>
+    }
+    else if (_activeTab == "hospitality")
+    {
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Service Charge Periods (@_serviceCharges.Count)</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" @bind="_newSc.OperationalLocation" placeholder="Location (e.g. Resort Island)" />
+                    <input type="number" @bind="_newSc.EligibleDistributionAmount" placeholder="Eligible Pool Amount" />
+                    <button type="button" class="col-span-2 app-button app-button-primary app-button-sm justify-center" @onclick="CreateServiceChargeAsync">Create Service Charge Period</button>
+                </div>
+                @foreach (var sc in _serviceCharges)
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex justify-between">
+                        <span><strong>@sc.OperationalLocation</strong> &middot; @sc.CurrencyCode @sc.EligibleDistributionAmount.ToString("N2")</span>
+                        <span class="font-semibold text-teal-700">@sc.ApprovalStatus</span>
+                    </div>
+                }
+            </section>
+
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Staff Accommodation Rooms (@_rooms.Count)</h2>
+                <div class="grid grid-cols-3 gap-2">
+                    <input type="text" @bind="_newRoom.BuildingName" placeholder="Building" />
+                    <input type="text" @bind="_newRoom.RoomNumber" placeholder="Room #" />
+                    <input type="number" min="1" @bind="_newRoom.BedCapacity" placeholder="Beds" />
+                    <button type="button" class="col-span-3 app-button app-button-primary app-button-sm justify-center" @onclick="SaveRoomAsync">Add Staff Room</button>
+                </div>
+                @foreach (var r in _rooms)
+                {
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex justify-between">
+                        <span><strong>@r.BuildingName - @r.RoomNumber</strong></span>
+                        <span>@r.OccupiedBeds / @r.BedCapacity occupied</span>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+    else if (_activeTab == "education")
+    {
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Academic Workload &amp; Lecturer Claims (@_workloads.Count)</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <input type="text" @bind="_newWorkload.ModuleCode" placeholder="Module (e.g. CS101)" />
+                <select @bind="_newWorkload.WorkloadCategory">
+                    <option value="Lecture">Lecture</option>
+                    <option value="Practical">Practical</option>
+                    <option value="ExamSupervision">Exam Supervision</option>
+                    <option value="Marking">Marking</option>
+                </select>
+                <input type="number" @bind="_newWorkload.ApprovedUnits" placeholder="Hours / Units" />
+                <input type="number" @bind="_newWorkload.RatePerUnit" placeholder="Rate" />
+                <button type="button" class="app-button app-button-primary app-button-sm justify-center" @onclick="RecordWorkloadAsync">Record Claim</button>
+            </div>
+            @foreach (var w in _workloads)
+            {
+                <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-between gap-2">
+                    <span><strong>@w.ModuleCode</strong> (@w.WorkloadCategory) &middot; @w.ApprovedUnits x @w.RatePerUnit = <strong>@w.CurrencyCode @w.TotalAmount.ToString("N2")</strong></span>
+                    @if (!w.IsApprovedByAdmin)
+                    {
+                        <button type="button" class="app-button app-button-success app-button-sm" @onclick="() => ApproveWorkloadAsync(w.AssignmentId)">Approve to Payroll</button>
+                    }
+                    else
+                    {
+                        <span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-semibold">Queued for Payroll</span>
+                    }
+                </div>
+            }
+        </section>
+    }
+    else if (_activeTab == "ngo")
+    {
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">NGO Volunteers (Excluded from Employee Payroll) (@_volunteers.Count)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input type="text" @bind="_newVolunteer.ProgrammeName" placeholder="Programme Name" />
+                <input type="number" @bind="_newVolunteer.IndividualId" placeholder="Individual ID" />
+                <input type="number" @bind="_newVolunteer.LoggedHours" placeholder="Logged Hours" />
+                <button type="button" class="app-button app-button-primary app-button-sm justify-center" @onclick="RegisterVolunteerAsync">Register Volunteer</button>
+            </div>
+            @foreach (var v in _volunteers)
+            {
+                <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 flex justify-between">
+                    <span><strong>@v.ProgrammeName</strong> (Individual #@v.IndividualId) &middot; @v.LoggedHours hrs</span>
+                    <span class="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 text-[10px] font-semibold">Non-Payroll Volunteer</span>
+                </div>
+            }
+        </section>
+    }
+    else if (_activeTab == "expatriates")
+    {
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Expatriate Work Permits &amp; Expiry Alerts (@_expiringPermits.Count expiring in 60d)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input type="text" @bind="_newExpat.Nationality" placeholder="Nationality" />
+                <input type="text" @bind="_newExpat.PassportNumber" placeholder="Passport #" />
+                <input type="text" @bind="_newExpat.WorkPermitReference" placeholder="Work Permit #" />
+                <input type="date" @bind="_newExpat.WorkPermitExpiryDate" />
+                <button type="button" class="app-button app-button-primary app-button-sm justify-center" @onclick="SaveExpatriateAsync">Add Expatriate</button>
+            </div>
+            @foreach (var e in _expiringPermits)
+            {
+                <div class="rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-amber-950/30 p-2.5 flex justify-between">
+                    <span><strong>@e.WorkPermitReference</strong> (@e.Nationality) &middot; Passport: @e.PassportNumber</span>
+                    <span class="font-semibold text-amber-800 dark:text-amber-300">Expires @e.WorkPermitExpiryDate.ToString("dd MMM yyyy")</span>
+                </div>
+            }
+        </section>
+    }
+
+    <!-- Summary KPIs -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <MetricCard Label="Approved Payroll Inputs" Value="@_inputs.Count.ToString()" Hint="Idempotent cross-module ledger" Icon="Wallet" Tone="blue" />
         <MetricCard Label="Service Charge Periods" Value="@_serviceCharges.Count.ToString()" Hint="Hospitality distribution" Icon="Banknote" Tone="teal" />
@@ -111,55 +226,155 @@
 @code {
     [Parameter] public string? Tab { get; set; }
 
-    private int _orgId = 1;
+    private static readonly (string Key, string Label)[] Tabs =
+    [
+        ("profiles", "Industry Profiles"),
+        ("hospitality", "Hospitality & Housing"),
+        ("education", "Education Workloads"),
+        ("ngo", "NGO & Volunteers"),
+        ("expatriates", "Expatriate Permits")
+    ];
+
+    private string _activeTab = "profiles";
     private IReadOnlyList<IndustryProfileDescriptor> _catalog = [];
     private OrganisationIndustryProfileDto _currentProfile = new();
     private IndustryProfileDescriptor? _selectedDescriptor;
     private IReadOnlyList<ApprovedPayrollInputDto> _inputs = [];
     private IReadOnlyList<ServiceChargePeriodDto> _serviceCharges = [];
+    private IReadOnlyList<AccommodationRoomDto> _rooms = [];
     private IReadOnlyList<AcademicWorkloadAssignmentDto> _workloads = [];
+    private IReadOnlyList<VolunteerRecordDto> _volunteers = [];
     private IReadOnlyList<ExpatriateRecordDto> _expiringPermits = [];
+
+    private ServiceChargePeriodDto _newSc = new() { CurrencyCode = "USD", PeriodStart = DateTime.UtcNow.Date, PeriodEnd = DateTime.UtcNow.Date.AddDays(30) };
+    private AccommodationRoomDto _newRoom = new() { BedCapacity = 2 };
+    private AcademicWorkloadAssignmentDto _newWorkload = new() { IndividualId = 1, JobId = 1, WorkloadCategory = "Lecture", CurrencyCode = "MVR", ApprovedUnits = 10, RatePerUnit = 450 };
+    private VolunteerRecordDto _newVolunteer = new() { IndividualId = 1 };
+    private ExpatriateRecordDto _newExpat = new() { IndividualId = 1, JobId = 1, WorkPermitExpiryDate = DateTime.UtcNow.Date.AddDays(30), PassportExpiryDate = DateTime.UtcNow.Date.AddYears(2) };
+
     private string? _feedback;
     private string? _error;
 
-    protected override async Task OnInitializedAsync()
-    {
-        var actor = await UserAccess.GetContextAsync();
-        if (actor is not null)
-        {
-            _orgId = actor.Organisation?.OrganisationBusinessEntityId ?? actor.BusinessEntityId;
-            if (_orgId <= 0) _orgId = 1;
-        }
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
 
-        _catalog = ProfileService.GetCatalog();
-        Reload();
+    protected override void OnParametersSet()
+    {
+        _activeTab = string.IsNullOrWhiteSpace(Tab) ? "profiles" : Tab.Trim().ToLowerInvariant();
     }
 
-    private void Reload()
+    private void SelectTab(string key)
     {
-        _currentProfile = ProfileService.GetOrganisationProfile(_orgId);
-        _selectedDescriptor = _catalog.FirstOrDefault(c => c.ProfileCode.Equals(_currentProfile.PrimaryProfileCode, StringComparison.OrdinalIgnoreCase));
-        _inputs = LedgerService.ListInputs(_orgId);
-        _serviceCharges = HospitalityService.ListServiceChargePeriods(_orgId);
-        _workloads = AcademicService.ListWorkloads(_orgId);
-        _expiringPermits = ExpatriateService.GetExpiringPermits(_orgId, 60);
+        _activeTab = key;
+        Navigation.NavigateTo(key == "profiles" ? "/admin/organisation/industry-workspace" : $"/admin/organisation/industry-workspace/{key}", replace: true);
     }
 
-    private void SelectIndustryProfile(IndustryProfileDescriptor descriptor)
+    private async Task ReloadAsync()
     {
         _error = null;
         try
         {
-            ProfileService.AssignProfile(_orgId, new OrganisationIndustryProfileDto
+            _catalog = await Api.GetIndustryCatalogAsync();
+            _currentProfile = await Api.GetCurrentIndustryProfileAsync() ?? new();
+            _selectedDescriptor = _catalog.FirstOrDefault(c => c.ProfileCode.Equals(_currentProfile.PrimaryProfileCode, StringComparison.OrdinalIgnoreCase));
+            _inputs = await Api.GetApprovedPayrollInputsAsync();
+            _serviceCharges = await Api.ListServiceChargesAsync();
+            _rooms = await Api.ListRoomsAsync();
+            _workloads = await Api.ListAcademicWorkloadsAsync();
+            _volunteers = await Api.ListVolunteersAsync();
+            _expiringPermits = await Api.GetExpiringPermitsAsync(60);
+        }
+        catch (Exception ex) { _error = $"Could not reach HRM.Api: {ex.Message}"; }
+    }
+
+    private async Task SelectIndustryProfileAsync(IndustryProfileDescriptor descriptor)
+    {
+        _error = null;
+        try
+        {
+            await Api.AssignIndustryProfileAsync(new OrganisationIndustryProfileDto
             {
-                OrganisationId = _orgId,
                 PrimaryProfileCode = descriptor.ProfileCode,
                 EnabledCapabilities = new HashSet<string>(descriptor.RecommendedCapabilities, StringComparer.OrdinalIgnoreCase),
                 SimplifiedNavigationEnabled = descriptor.SimplifiedWorkspaceDefault
-            }, preserveExistingCapabilities: false);
+            });
+            _feedback = $"Saved '{descriptor.ProfileName}' industry profile via HRM.Api.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
 
-            _feedback = $"Applied '{descriptor.ProfileName}' industry profile to Organisation #{_orgId}.";
-            Reload();
+    private async Task CreateServiceChargeAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.CreateServiceChargeAsync(_newSc);
+            _newSc = new() { CurrencyCode = "USD", PeriodStart = DateTime.UtcNow.Date, PeriodEnd = DateTime.UtcNow.Date.AddDays(30) };
+            _feedback = "Service charge period created via HRM.Api.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveRoomAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.SaveRoomAsync(_newRoom);
+            _newRoom = new() { BedCapacity = 2 };
+            _feedback = "Staff accommodation room saved via HRM.Api.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RecordWorkloadAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.RecordAcademicWorkloadAsync(_newWorkload);
+            _feedback = "Academic workload claim recorded via HRM.Api.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ApproveWorkloadAsync(int assignmentId)
+    {
+        _error = null;
+        try
+        {
+            var input = await Api.ApproveAcademicWorkloadAsync(assignmentId);
+            _feedback = $"Approved workload into Payroll Input Ledger ({input?.CurrencyCode} {input?.Amount:N2}).";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RegisterVolunteerAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.RegisterVolunteerAsync(_newVolunteer);
+            _newVolunteer = new() { IndividualId = 1 };
+            _feedback = "Volunteer registered (excluded from employee payroll).";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveExpatriateAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.SaveExpatriateAsync(_newExpat);
+            _newExpat = new() { IndividualId = 1, JobId = 1, WorkPermitExpiryDate = DateTime.UtcNow.Date.AddDays(30), PassportExpiryDate = DateTime.UtcNow.Date.AddYears(2) };
+            _feedback = "Expatriate permit record saved via HRM.Api.";
+            await ReloadAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
     }

@@ -163,6 +163,10 @@ if (runStartupBootstrap)
     {
         await HRM.Services.Attendance.Reconciliation.AttendanceReconciliationSchemaBootstrapper.EnsureSchemaAsync(app.Services);
         await HRM.Services.EnterprisePlatformSchemaBootstrapper.EnsureSchemaAsync(app.Services);
+        await app.Services.GetRequiredService<HRM.Api.Services.Persistence.EnterprisePlatformSqlStore>().HydrateOnStartupAsync(
+            app.Services.GetRequiredService<HRM.Application.Interfaces.MultiIndustry.IIndustryProfileService>(),
+            app.Services.GetRequiredService<HRM.Application.Interfaces.EmploymentPolicies.IEmploymentPolicyService>(),
+            app.Services.GetRequiredService<HRM.Application.Interfaces.EmploymentPolicies.ICommercialEmploymentService>());
         await HRM.Helpers.OrganisationalAccessScopeResolver.EnsureSchemaAsync(app.Services);
     });
 }
