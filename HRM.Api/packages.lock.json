@@ -789,6 +789,32 @@
           "HRM.TalentManagement.Domain": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[8.0.27, )"
         }
+      },
+      "hrm.workmanagement.application": {
+        "type": "Project",
+        "dependencies": {
+          "HRM.Core": "[1.0.0, )",
+          "HRM.WorkManagement.Contracts": "[1.0.0, )",
+          "HRM.WorkManagement.Domain": "[1.0.0, )"
+        }
+      },
+      "hrm.workmanagement.contracts": {
+        "type": "Project"
+      },
+      "hrm.workmanagement.domain": {
+        "type": "Project",
+        "dependencies": {
+          "HRM.WorkManagement.Contracts": "[1.0.0, )"
+        }
+      },
+      "hrm.workmanagement.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "HRM.WorkManagement.Application": "[1.0.0, )",
+          "HRM.WorkManagement.Contracts": "[1.0.0, )",
+          "HRM.WorkManagement.Domain": "[1.0.0, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[8.0.2, )"
+        }
       }
     }
   }
